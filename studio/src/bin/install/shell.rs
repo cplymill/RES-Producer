@@ -2,7 +2,7 @@
 use recordbyme::bundle::{APP, BASE, LEGACY_BASE, REMOVE, VERSION};
 use recordbyme::storage::known;
 use std::{
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fs, io,
     os::windows::ffi::{OsStrExt, OsStringExt},
     path::{Path, PathBuf},
@@ -11,6 +11,7 @@ use std::{
 use windows::{
     Win32::{
         Foundation::ERROR_FILE_NOT_FOUND,
+        Storage::FileSystem::GetLongPathNameW,
         System::{Com::*, Registry::*},
         UI::Shell::*,
     },
@@ -82,6 +83,28 @@ enum Link<'a> {
     Remove,
 }
 
+fn targets_app(actual: &OsStr, app: &Path) -> bool {
+    if actual.eq_ignore_ascii_case(app.as_os_str()) {
+        return true;
+    }
+    // Shell can expand an 8.3 profile or temp directory when saving a link.
+    // Expand only the trusted parent. Uninstall already removed the EXE,
+    // and an unrelated shortcut may point to a remote location.
+    let (Some(parent), Some(name)) = (app.parent(), app.file_name()) else {
+        return false;
+    };
+    let mut long = vec![0u16; 32_768];
+    // SAFETY: both buffers live through the call. A short buffer returns
+    // the required size including the terminator, not a usable path.
+    let n =
+        unsafe { GetLongPathNameW(&HSTRING::from(parent.as_os_str()), Some(&mut long)) } as usize;
+    if n == 0 || n >= long.len() {
+        return false;
+    }
+    let expanded = PathBuf::from(OsString::from_wide(&long[..n])).join(name);
+    actual.eq_ignore_ascii_case(expanded.as_os_str())
+}
+
 // True means we own this shortcut and carried out the requested action.
 // A name collision must never cost a user a shortcut to a different program.
 fn shortcut(file: &Path, app: &Path, action: Link<'_>) -> io::Result<bool> {
@@ -109,8 +132,8 @@ fn shortcut(file: &Path, app: &Path, action: Link<'_>) -> io::Result<bool> {
             let len = target.iter().position(|c| *c == 0).unwrap_or(target.len());
             let actual = OsString::from_wide(&target[..len]);
             // Only retarget a shortcut pointing to the verified prior installation.
-            if !actual.eq_ignore_ascii_case(app.as_os_str())
-                && !matches!(action, Link::Write(_, Some(old)) if actual.eq_ignore_ascii_case(old.as_os_str()))
+            if !targets_app(&actual, app)
+                && !matches!(action, Link::Write(_, Some(old)) if targets_app(&actual, old))
             {
                 return Ok(false);
             }
@@ -252,6 +275,37 @@ pub fn unregister(paths: &Paths) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shortcut_removal_accepts_an_expanded_parent_after_uninstall() {
+        use windows::Win32::Storage::FileSystem::GetShortPathNameW;
+
+        // Program Files usually has an 8.3 alias even when new aliases are
+        // disabled. Only the temporary shortcut is written, never its target.
+        let root = known(&FOLDERID_ProgramFiles).unwrap();
+        let mut short = vec![0u16; 32_768];
+        // SAFETY: the input and output buffers live through this call.
+        let n = unsafe { GetShortPathNameW(&HSTRING::from(root.as_os_str()), Some(&mut short)) }
+            as usize;
+        assert!(n > 0 && n < short.len());
+        let alias = PathBuf::from(OsString::from_wide(&short[..n]));
+        let work = tempfile::tempdir().unwrap();
+        let file = work.path().join("Alias.lnk");
+        let name = "RES Producer shortcut test.exe";
+        let target = root.join(name);
+        let expected = alias.join(name);
+        // SAFETY: the Shell links are created and released on this thread.
+        unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap();
+            assert!(shortcut(&file, &target, Link::Write("", None)).unwrap());
+            assert!(!shortcut(&file, &alias.join("other.exe"), Link::Remove).unwrap());
+            assert!(!shortcut(&file, &work.path().join(name), Link::Remove).unwrap());
+            assert!(shortcut(&file, &expected, Link::Check).unwrap());
+            assert!(shortcut(&file, &expected, Link::Remove).unwrap());
+            CoUninitialize();
+        }
+        assert!(!file.exists());
+    }
+
     #[test]
     fn upgrade_retargets_existing_links_and_preserves_unrelated_shortcuts() {
         let temp = tempfile::tempdir().unwrap();
