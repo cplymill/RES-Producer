@@ -781,7 +781,7 @@ pub(crate) mod tests {
             assert_eq!(keys.first(), Some(&0));
             assert!(keys.iter().any(|t| *t > 0 && *t <= 2000));
             let received = folder.join("received.mp4");
-            let mut file = recordbyme::mp4::Writer::live(
+            let mut file = res_producer::mp4::Writer::live(
                 std::fs::File::create_new(&received).unwrap(),
                 q,
                 Some("loopback"),

@@ -49,7 +49,7 @@ Studio remembers the local file location on this PC. Keep that file in place. If
 
 ## Use a face-tracked avatar
 
-Open **Sources → Avatar**. Choose one of 20 characters, import a single picture or open a four-pose `.rbm.png` file. The preview uses simulated motion. [Make your own avatar](avatar-v1.md) walks through the artwork, positioning and sharing steps with [a working example](media/Miso.rbm.png). For an offline copy, select **? → Save creator guide (PDF, English)…** in the Avatar window.
+Open **Sources → Avatar**. Choose one of 20 characters, import a single picture or open a four-pose avatar sheet. Preview 16 saves new sheets as `.res.png` and also accepts earlier `.rbm.png` files. The preview uses simulated motion. [Make your own avatar](avatar-v1.md) walks through the artwork, positioning and sharing steps with [a working example](media/Miso.rbm.png). For an offline copy, select **? → Save creator guide (PDF, English)…** in the Avatar window.
 
 **Illustrated** shows the drawing. Use **No camera · Voice only** and **Use avatar** for speech without a webcam. Turn on a microphone in **Audio mixer**. The microphone level drives the mouth and blinks happen automatically when the relevant artwork is present. For head movement, choose a webcam under **Face tracking** and select **Start camera tracking**. Look for **Tracking face** in the source row. For aligned custom portraits, try **Portrait motion**.
 
@@ -67,7 +67,7 @@ If there is no camera, connect it and select **Refresh cameras** beside the list
 2. Under **Destinations**, choose **Set key** beside **YouTube** or **Twitch**. Paste just that service's stream key. **Use key** enables that destination. Repeat for the second platform if needed.
 3. Keys stay in the Studio session unless you check **Remember in Windows Credential Manager**. Select the service again to replace or remove its key. Saved destinations must be enabled each time you launch Studio.
 4. Choose a scene and click **Go live**. Confirm the destinations, scene, audio and upload requirement. When a camera or avatar is on screen, check its name. **Live face** shows a reminder that your real eyes and mouth will be visible. The final button names the channels that will receive the stream. Sending can make the channel live immediately.
-5. In Preview 15, choose **Record a local copy** before confirming if you want an MP4. This is off for each new stream. **Recording locally** means an existing recording will continue. You can also select **Record** while live.
+5. Starting with Preview 15, choose **Record a local copy** before confirming if you want an MP4. This is off for each new stream. **Recording locally** means an existing recording will continue. You can also select **Record** while live.
 6. Check each service's dashboard for stream health, preview and live status. **Sending** means Studio is transmitting. Select **End stream** to [finish the broadcast](#finish-a-stream).
 
 **Stop rec** leaves the stream running. By default a recording continues if a stream ends or a connection fails. Look for **REC** in the preview and check for any recording error. Right-click the RES Producer notification icon in Windows to show controls, stop the recording or request confirmation to end a stream.
@@ -78,7 +78,7 @@ If there is no camera, connect it and select **Refresh cameras** beside the list
 
 In Preview 13, choose **End stream** and confirm to disconnect both destinations. A local recording continues until you select **Stop rec**.
 
-In Preview 15, **End stream** and **F6** both open a confirmation while you’re live. You can play an ending, disconnect right away with **End now**, or choose **Cancel** to stay on air.
+From Preview 15 onward, **End stream** and **F6** both open a confirmation while you’re live. You can play an ending, disconnect right away with **End now**, or choose **Cancel** to stay on air.
 
 ### Set up your ending
 
@@ -113,7 +113,7 @@ These shortcuts work while Studio has focus and no dialog is open.
 | F3 | Camera or avatar alone |
 | F4 | Be right back, with only the assigned clip's audio |
 | F5 | Starting soon, with only the assigned clip's audio |
-| F6 | Preview the ending or, while streaming, open the confirmation in Preview 15 |
+| F6 | Preview the ending or, while streaming, open the confirmation in Preview 15 and later |
 | F11 | Enlarge or restore the preview. Esc also restores the controls. |
 | Ctrl+M | Mute or unmute your microphone, or choose one if it is off |
 | Ctrl+P | Open or bring forward the teleprompter. Also works in Quick Record. |

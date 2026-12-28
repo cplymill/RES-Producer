@@ -20,17 +20,17 @@
 
 > **Why does GitHub say “commits behind”?** This repository began as a fork of Recordly. RES Producer is now an independent project with a Windows app and installer rewritten in Rust. GitHub counts changes on Recordly’s branch that aren’t in this one. To check for RES Producer updates, use [our releases](https://github.com/cplymill/RES-Producer/releases).
 
-**[Download Preview 13 for Windows x64](https://github.com/cplymill/RES-Producer/releases/download/v2.0.0-preview.13/RESProducer-2.0.0-preview.13-windows-x64.exe)** · [Release notes and SHA-256](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.13) · [Preview 13 source ZIP](https://github.com/cplymill/RES-Producer/releases/download/v2.0.0-preview.13/RESProducer-2.0.0-preview.13-source.zip)
+**[Download Preview 16 for Windows x64](https://github.com/cplymill/RES-Producer/releases/download/v2.0.0-preview.16/RESProducer-2.0.0-preview.16-windows-x64.exe)** · [Release notes and SHA-256](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.16) · [Preview 16 source ZIP](https://github.com/cplymill/RES-Producer/releases/download/v2.0.0-preview.16/RESProducer-2.0.0-preview.16-source.zip)
 
 The unsigned 52.9 MB **RES Producer** installer includes Studio, Quick Record and Video Editor. If you use Preview 7 or earlier, run this installer once to restore automatic update checks.
 
 [RES Producer user guide](docs/using-res-producer.md) · [Find your recordings](docs/using-res-producer.md#find-or-change-the-recordings-folder) · [Upgrade from an earlier version](docs/using-res-producer.md#install-or-upgrade-res-producer)
 
-**In the [current source](studio/README.md#build)** · Preview 14 introduced `.resproj` projects. Preview 15 adds [custom stream endings](docs/studio.md#finish-a-stream). Check your installed version in **Settings → About and updates**.
+**Upgrading to Preview 16?** Close Studio, Quick Record and Video Editor, then [run the installer](docs/using-res-producer.md#install-or-upgrade-res-producer). It installs `RESProducer.exe` and updates your shortcuts. Your projects and recordings stay in place. This preview includes `.resproj` projects and [custom stream endings](docs/studio.md#finish-a-stream).
 
 [![RES Producer Studio showing a sunset with Orbit in the lower left, the audio mixer, five scenes and two streaming destinations](docs/media/native-studio.png)](docs/media/native-studio.png)
 
-**New in Preview 13** · Open the [built-in teleprompter](docs/using-res-producer.md#read-from-the-built-in-teleprompter) with **Ctrl+P** in Studio or Quick Record. Rehearse with **Space** or turn on **Follow output** to scroll when you record or go live.
+**Built-in teleprompter** · Open the [built-in teleprompter](docs/using-res-producer.md#read-from-the-built-in-teleprompter) with **Ctrl+P** in Studio or Quick Record. Rehearse with **Space** or turn on **Follow output** to scroll when you record or go live.
 
 ## Record a finished scene or keep the tracks separate
 
@@ -49,9 +49,9 @@ The unsigned 52.9 MB **RES Producer** installer includes Studio, Quick Record an
 ## Set up a broadcast
 
 - **Send one scene to two channels.** Choose [YouTube, Twitch or both](docs/studio.md#stream-to-youtube-or-twitch). Check the picture and audio locally before going live. Stream keys stay in the session unless you choose to save them in Windows Credential Manager.
-- **Finish a stream in Preview 15.** Set up an [ending](docs/studio.md#finish-a-stream) with a message, picture or video. Press **F6** while live to confirm. Select **Record a local copy** when you go live to save an MP4.
+- **Finish a stream.** Set up an [ending](docs/studio.md#finish-a-stream) with a message, picture or video. Press **F6** while live to confirm. Select **Record a local copy** when you go live to save an MP4.
 - **Give each break its own look and sound.** Use **F5** for Starting soon and **F4** for Be right back. Set a title, image or [looping video](docs/studio.md#set-up-starting-soon-and-be-right-back) for each. The clip plays its own audio while the live microphone and desktop audio stay muted.
-- **Choose what viewers see.** Drag and resize your webcam or avatar. Pick from 20 characters, import a picture or create a four-expression `.rbm.png`. **Illustrated** shows the artwork. **Live face** shows your actual eyes and mouth on the character.
+- **Choose what viewers see.** Drag and resize your webcam or avatar. Pick from 20 characters, import a picture or create a four-expression [avatar sheet](docs/avatar-v1.md). **Illustrated** shows the artwork. **Live face** shows your actual eyes and mouth on the character.
 
 | [Avatar library](docs/avatar-v1.md#try-one-in-a-minute) | [Starting soon with clip audio](docs/studio.md#set-up-starting-soon-and-be-right-back) |
 | --- | --- |
@@ -63,7 +63,7 @@ The unsigned 52.9 MB **RES Producer** installer includes Studio, Quick Record an
 
 Studio encodes the picture and audio once, then sends the same output to a local MP4, YouTube and Twitch through separate queues. The video clock runs on its own thread, so moving a window or minimizing Studio keeps the recording on schedule.
 
-The native app uses Windows media services and can use a compatible hardware encoder. The [Preview 13 Windows installer](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.13) is 52.9 MB, about 71% smaller than the [184.5 MB desktop installer for 1.6.0](https://github.com/cplymill/RES-Producer/releases/tag/v1.6.0). The smaller download reflects both the Rust rewrite and changes to the bundled tools. See [how the media engine works](docs/rust-migration.md#runtime-boundaries).
+The native app uses Windows media services and can use a compatible hardware encoder. The [Preview 16 Windows installer](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.16) is 52.9 MB, about 71% smaller than the [184.5 MB desktop installer for 1.6.0](https://github.com/cplymill/RES-Producer/releases/tag/v1.6.0). The smaller download reflects both the Rust rewrite and changes to the bundled tools. See [how the media engine works](docs/rust-migration.md#runtime-boundaries).
 
 - **Language.** Choose from ten built-in languages or use **Settings → Language → Edit lexicon** to [rename a control or add a language](docs/lexicon.md).
 - **Project files in Preview 14 and later.** Save edits as `.resproj` files. For earlier projects, use **Open → All files**, then save a new copy. Keep your media with it.

@@ -3,6 +3,7 @@ pub mod bundle;
 pub mod flv;
 pub mod foundation;
 pub mod http;
+pub mod legacy;
 pub mod mp4;
 pub mod recordings;
 pub mod storage;

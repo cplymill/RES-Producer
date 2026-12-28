@@ -137,8 +137,9 @@ pub(super) mod tests {
         })
     }
     fn sample() -> (PathBuf, Vec<f32>) {
-        let folder =
-            PathBuf::from(std::env::var_os("RBM_SPEECH_FIXTURES").expect("speech fixtures"));
+        let folder = PathBuf::from(
+            std::env::var_os("RES_PRODUCER_SPEECH_FIXTURES").expect("speech fixtures"),
+        );
         let file = std::fs::read(folder.join("jfk.wav")).unwrap();
         let i = file.windows(4).position(|b| b == b"data").unwrap();
         let bytes = u32::from_le_bytes(file[i + 4..i + 8].try_into().unwrap()) as usize;
@@ -148,7 +149,8 @@ pub(super) mod tests {
             .iter()
             .map(|&b| i16::from_le_bytes(b) as f32 / 32768.)
             .collect();
-        let name = std::env::var("RBM_TEST_MODEL").unwrap_or_else(|_| "ggml-small.bin".into());
+        let name =
+            std::env::var("RES_PRODUCER_TEST_MODEL").unwrap_or_else(|_| "ggml-small.bin".into());
         (folder.join(name), samples)
     }
     #[test]

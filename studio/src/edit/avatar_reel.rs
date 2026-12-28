@@ -48,7 +48,7 @@ fn stage(page: usize) -> Pixmap {
         ];
     }
     let logo = crate::avatar_sheet::read_pose(
-        &recordbyme::workspace_root().join("studio/assets/RES-Producer-128.png"),
+        &res_producer::workspace_root().join("studio/assets/RES-Producer-128.png"),
     )
     .expect("load the application icon for the avatar preview");
     paint::image(

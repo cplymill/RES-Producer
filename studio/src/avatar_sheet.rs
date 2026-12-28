@@ -1,4 +1,4 @@
-//! RES Producer Avatar v1. A single 1024² PNG named <name>.rbm.png.
+//! RES Producer Avatar v1. A single 1024² PNG named <name>.res.png.
 //! Row = open / closed eyes, column = resting / speaking. No sidecars,
 //! executable content, path references, or required editor software.
 use crate::{
@@ -16,9 +16,10 @@ use std::{
 use tiny_skia::{IntSize, Pixmap};
 
 const SHEET: u32 = SIZE * 2;
-const SUFFIX: &str = ".rbm.png";
+pub const SUFFIX: &str = ".res.png";
+const PREVIOUS_SUFFIX: &str = ".rbm.png";
 const IMAGE_ERROR: &str = "Choose a PNG or JPEG up to 4096 × 4096 and 16 MB.";
-const SHEET_ERROR: &str = "An .rbm.png avatar must be a 1024 × 1024 PNG with four 512 × 512 poses.";
+const SHEET_ERROR: &str = "An .res.png avatar must be a 1024 × 1024 PNG with four 512 × 512 poses.";
 const EMPTY: &str = "That pose is empty. Choose a visible image.";
 const WRITE_ERROR: &str = "Could not save the avatar. Choose a writable folder.";
 
@@ -31,19 +32,24 @@ pub struct Picture {
     extra: [Option<Arc<Pixmap>>; 3],
 }
 
+fn sheet_title(name: &str) -> Option<&str> {
+    [SUFFIX, PREVIOUS_SUFFIX].into_iter().find_map(|suffix| {
+        let (title, end) = name.split_at_checked(name.len().checked_sub(suffix.len())?)?;
+        end.eq_ignore_ascii_case(suffix).then_some(title)
+    })
+}
+
 pub fn is_sheet(path: &Path) -> bool {
     path.file_name()
-        .is_some_and(|n| n.to_string_lossy().to_ascii_lowercase().ends_with(SUFFIX))
+        .is_some_and(|n| sheet_title(&n.to_string_lossy()).is_some())
 }
 
 pub fn title(path: &Path) -> String {
-    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-    let label = if is_sheet(path) {
-        stem.get(..stem.len().saturating_sub(4)).unwrap_or_default()
-    } else {
-        &stem
-    };
-    clean_name(label)
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    if let Some(title) = sheet_title(&name) {
+        return clean_name(title);
+    }
+    clean_name(&path.file_stem().unwrap_or_default().to_string_lossy())
 }
 
 pub fn clean_name(name: &str) -> String {
@@ -72,6 +78,8 @@ pub fn clean_name(name: &str) -> String {
     }
 }
 
+// Avatar v1 uses the same embedded settings for both filename endings.
+// Changing a copy's suffix is enough to share with earlier readers.
 const FACE_TAG: &str = "rbm.face.v1";
 const MOTION_TAG: &str = "rbm.motion.v1";
 
@@ -182,7 +190,7 @@ pub fn read_background(path: &Path) -> Result<crate::scene::BackgroundImage, &'s
 
 pub fn read_pose(path: &Path) -> Result<Arc<Pixmap>, &'static str> {
     if is_sheet(path) {
-        return Err("Use Import avatar to load a complete .rbm.png file.");
+        return Err("Use Import avatar to load a complete .res.png file.");
     }
     let image = DynamicImage::ImageRgba8(decode(&image_bytes(path)?, false)?)
         .resize(SIZE, SIZE, imageops::FilterType::Triangle)
@@ -316,7 +324,7 @@ impl Picture {
     /// The native save dialog already checked this exact filename for overwrite.
     pub fn export(&self, path: &Path) -> Result<(), &'static str> {
         if !is_sheet(path) {
-            return Err("Keep the .rbm.png ending when saving an avatar.");
+            return Err("Keep the .res.png ending when saving an avatar.");
         }
         save_bytes(path, &self.encode()?).map_err(|_| WRITE_ERROR)
     }
@@ -324,16 +332,26 @@ impl Picture {
     /// the path to the artist's original or replace a previously saved entry.
     pub fn add(&self, folder: &Path) -> Result<PathBuf, &'static str> {
         fs::create_dir_all(folder).map_err(|_| WRITE_ERROR)?;
+        const TAKEN: &str = "That avatar name is taken. Choose another name.";
+        let label = clean_name(&self.name);
+        let folded = label.to_lowercase();
+        for entry in fs::read_dir(folder).map_err(|_| WRITE_ERROR)? {
+            let name = entry.map_err(|_| WRITE_ERROR)?.file_name();
+            if sheet_title(&name.to_string_lossy())
+                .is_some_and(|s| clean_name(s).to_lowercase() == folded)
+            {
+                return Err(TAKEN);
+            }
+        }
         let mut temp = tempfile::NamedTempFile::new_in(folder).map_err(|_| WRITE_ERROR)?;
         let data = self.encode()?;
         temp.write_all(&data)
             .and_then(|_| temp.as_file().sync_all())
             .map_err(|_| WRITE_ERROR)?;
-        let label = clean_name(&self.name);
         let path = folder.join(format!("{label}{SUFFIX}"));
         temp.persist_noclobber(&path).map_err(|err| {
             if err.error.kind() == std::io::ErrorKind::AlreadyExists {
-                "That avatar name is taken. Choose another name."
+                TAKEN
             } else {
                 WRITE_ERROR
             }
@@ -388,12 +406,38 @@ mod tests {
         art.set_pose(2, None);
         assert_eq!(art.frame(false, true).data()[0], 10);
         assert_eq!(art.frame(true, true).data()[0], 20);
-        let exported = dir.path().join("Bird.rbm.png");
+        let exported = dir.path().join("Bird.res.png");
         art.export(&exported).unwrap();
         let reopened = Picture::load(&exported).unwrap();
         assert!(reopened.pose(2).is_none() && reopened.pose(3).is_none());
         assert_eq!(reopened.frame(true, true).data()[0], 20);
         assert!(art.export(&dir.path().join("Bird.png")).is_err());
+    }
+
+    #[test]
+    fn both_avatar_names_keep_the_same_poses_and_placement() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut art = Picture::template(&LIBRARY[4]);
+        art.name = "Már 夕".to_owned();
+        art.portrait = art.layout;
+        let new = art.add(dir.path()).unwrap();
+        assert_eq!(new, dir.path().join("Már 夕.res.png"));
+        let previous = dir.path().join("Már 夕.rbm.png");
+        fs::rename(&new, &previous).unwrap();
+        assert!(art.add(dir.path()).is_err());
+        let reopened = Picture::load(&previous).unwrap();
+        assert_eq!(reopened.name, art.name);
+        assert_eq!(reopened.layout, art.layout);
+        assert_eq!(reopened.portrait, art.portrait);
+        let copy = dir.path().join("Demo.RES.PNG");
+        reopened.export(&copy).unwrap();
+        art.name = "demo".to_owned();
+        assert!(art.add(dir.path()).is_err());
+        assert_eq!(fs::read(&previous).unwrap(), fs::read(&copy).unwrap());
+        assert_eq!(saved(dir.path()), [copy, previous]);
+        assert_eq!(title(Path::new("Bird.res.png")), "Bird");
+        assert_eq!(title(Path::new("Bird.rbm.png")), "Bird");
+        assert!(!is_sheet(Path::new("あ普通.png")));
     }
 
     #[test]
@@ -627,7 +671,7 @@ mod tests {
 
     #[test]
     fn published_sample_matches_the_four_miso_expressions() {
-        let sheet = recordbyme::workspace_root().join("docs/media/Miso.rbm.png");
+        let sheet = res_producer::workspace_root().join("docs/media/Miso.rbm.png");
         let actual = Picture::load(&sheet).expect("the example in the guide must import");
         assert_eq!(actual.name, "Miso");
         let miso = LIBRARY.iter().find(|item| item.name == "Miso").unwrap();
@@ -660,7 +704,7 @@ mod tests {
     #[test]
     #[ignore = "Generate the documentation sample in the workspace scratch directory"]
     fn export_documentation_avatar() {
-        let out = recordbyme::workspace_root().join(".tmp/avatar-v1");
+        let out = res_producer::workspace_root().join(".tmp/avatar-v1");
         fs::create_dir_all(&out).unwrap();
         let sample = LIBRARY.iter().find(|item| item.name == "Miso").unwrap();
         let path = out.join("Miso.rbm.png");

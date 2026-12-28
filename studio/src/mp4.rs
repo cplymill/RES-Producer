@@ -225,7 +225,7 @@ mod tests {
     };
     fn write(q: Quality, codec: Codec, live: bool, audio: bool) -> Result<()> {
         let work = tempfile::tempdir()?;
-        let dir = std::env::var_os("RBM_MP4_OUT")
+        let dir = std::env::var_os("RES_PRODUCER_MP4_OUT")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| work.path().to_owned());
         let path = dir.join(format!("test-{codec:?}-{live}-{audio}.mp4"));
@@ -279,7 +279,7 @@ mod tests {
     fn software_color_and_motion() -> Result<()> {
         use crate::foundation::{decode::Track, encode::Preset, pixels::Converter};
         let work = tempfile::tempdir()?;
-        let dir = std::env::var_os("RBM_MP4_OUT")
+        let dir = std::env::var_os("RES_PRODUCER_MP4_OUT")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| work.path().to_owned());
         let q = Quality::PRESETS[3];

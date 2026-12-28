@@ -9,7 +9,10 @@ use std::{
 };
 use tempfile::{Builder, NamedTempFile};
 
-const PREFIX: &str = ".recordbyme-take-";
+use res_producer::legacy;
+
+const PREFIX: &str = ".res-producer-take-";
+const MAGIC: &[u8; 4] = b"RES1";
 const LOCK: &str = "recording.lock";
 const DONE: &str = "restored";
 pub const SCREEN: &str = "screen.mp4";
@@ -44,7 +47,7 @@ impl Take {
             .write(true)
             .share_mode(0)
             .open(folder.path().join(LOCK))?;
-        lock.write_all(b"RBM1")?;
+        lock.write_all(MAGIC)?;
         lock.write_all(&[audio[0] as u8, audio[1] as u8, camera as u8])?;
         lock.sync_all()?;
         Ok(Self {
@@ -64,12 +67,14 @@ impl Take {
             .tempfile_in(&self.dir)
     }
 
-    fn stamp(dir: &Path) -> Option<&str> {
-        let (stamp, id) = dir
-            .file_name()?
-            .to_str()?
-            .strip_prefix(PREFIX)?
-            .rsplit_once('-')?;
+    fn identity(dir: &Path) -> Option<(&str, &'static [u8; 4])> {
+        let name = dir.file_name()?.to_str()?;
+        let (suffix, signature) = if let Some(rest) = name.strip_prefix(PREFIX) {
+            (rest, MAGIC)
+        } else {
+            (name.strip_prefix(legacy::TAKE_PREFIX)?, legacy::TAKE_MAGIC)
+        };
+        let (stamp, id) = suffix.rsplit_once('-')?;
         if id.len() != 12 || !id.bytes().all(|c| c.is_ascii_alphanumeric()) {
             return None;
         }
@@ -81,13 +86,13 @@ impl Take {
                     c.is_ascii_digit()
                 }
             }))
-        .then_some(stamp)
+        .then_some((stamp, signature))
     }
     pub fn library(root: &Path) -> Vec<(PathBuf, String)> {
-        recordbyme::recordings::library_roots(root)
+        res_producer::recordings::library_roots(root)
             .flat_map(|dir| Self::discover(&dir))
             .filter_map(|dir| {
-                let t = Self::stamp(&dir)?;
+                let (t, _) = Self::identity(&dir)?;
                 let bytes = dir.join(SCREEN).metadata().ok()?.len();
                 let detail = format!(
                     "{}  {}:{}:{}  ·  {:.1} MB",
@@ -106,7 +111,6 @@ impl Take {
             .into_iter()
             .flatten()
             .flatten()
-            .filter(|entry| entry.file_name().to_string_lossy().starts_with(PREFIX))
             .filter_map(|e| {
                 Self::open(root, &e.path())
                     .ok()
@@ -119,8 +123,8 @@ impl Take {
 
     pub fn open(root: &Path, dir: &Path) -> io::Result<Self> {
         let invalid = || io::Error::other("This interrupted recording is no longer available.");
+        let (_, expected) = Self::identity(dir).ok_or_else(invalid)?;
         if dir.parent() != Some(root)
-            || Self::stamp(dir).is_none()
             || !regular(dir, true)
             || !regular(&dir.join(LOCK), false)
             || dir.join(DONE).try_exists()?
@@ -134,7 +138,7 @@ impl Take {
         let mut tag = [0u8; 7];
         lock.read_exact(&mut tag)?;
         if lock.metadata()?.len() != 7
-            || &tag[..4] != b"RBM1"
+            || &tag[..4] != expected
             || tag[4..].iter().any(|&b| b > 1)
             || !regular(&dir.join(SCREEN), false)
             || dir.join(SCREEN).metadata()?.len() == 0
@@ -178,6 +182,29 @@ impl Drop for Take {
 mod tests {
     use super::*;
     #[test]
+    fn previous_takes_still_recover_and_new_takes_use_the_current_format() {
+        let root = tempfile::tempdir().unwrap();
+        let take = Take::begin(root.path(), [true, false], true).unwrap();
+        let path = take.dir.clone();
+        fs::write(path.join(SCREEN), b"previous").unwrap();
+        drop(take);
+        let file = path.file_name().unwrap().to_str().unwrap();
+        let old = root
+            .path()
+            .join(file.replacen(PREFIX, legacy::TAKE_PREFIX, 1));
+        assert_ne!(path, old);
+        fs::rename(&path, &old).unwrap();
+        assert!(Take::discover(root.path()).is_empty());
+        let mut lock = fs::read(old.join(LOCK)).unwrap();
+        assert_eq!(&lock[..4], MAGIC);
+        lock[..4].copy_from_slice(legacy::TAKE_MAGIC);
+        fs::write(old.join(LOCK), lock).unwrap();
+        assert_eq!(Take::discover(root.path()), std::slice::from_ref(&old));
+        let recovered = Take::open(root.path(), &old).unwrap();
+        assert!(recovered.camera);
+        assert_eq!(recovered.audio, [true, false]);
+    }
+    #[test]
     fn only_unlocked_takes_in_the_selected_directory_are_offered() {
         let root = tempfile::tempdir().unwrap();
         let other = tempfile::tempdir().unwrap();
@@ -205,7 +232,7 @@ mod tests {
         fs::write(p.join("mine"), b"data").unwrap();
         drop(take);
         assert_eq!(fs::read(p.join("mine")).unwrap(), b"data");
-        fs::write(p.join(LOCK), b"RBM1\x00\x02\x01").unwrap();
+        fs::write(p.join(LOCK), b"RES1\x00\x02\x01").unwrap();
         fs::write(p.join(SCREEN), b"fragment").unwrap();
         assert!(Take::discover(root.path()).is_empty());
     }

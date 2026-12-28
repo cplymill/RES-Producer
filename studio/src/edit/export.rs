@@ -12,7 +12,7 @@ use super::{
     timeline::Map,
 };
 use crate::encoder::{Codec, Quality};
-use recordbyme::{foundation::encode::Preset, stream::Stream};
+use res_producer::{foundation::encode::Preset, stream::Stream};
 use std::{
     fs::File,
     io::{BufWriter, Write},
@@ -22,7 +22,7 @@ use tempfile::TempPath;
 
 fn staging(dir: &Path, suffix: &str) -> Result<TempPath> {
     tempfile::Builder::new()
-        .prefix(".record-by-me-")
+        .prefix(".res-producer-")
         .suffix(suffix)
         .tempfile_in(dir)
         .map(|f| f.into_temp_path())
@@ -84,7 +84,7 @@ impl Video<'_> {
             q.fps
         );
         let file = File::create(path).map_err(|e| e.to_string())?;
-        let mut writer = recordbyme::mp4::Writer::export(file, q, audio, self.frame_count())
+        let mut writer = res_producer::mp4::Writer::export(file, q, audio, self.frame_count())
             .map_err(|e| e.to_string())?;
         let (mut nv12, mut pcm) = (Vec::new(), Vec::new());
         let mut mixed = 0_u64;

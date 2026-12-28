@@ -6,7 +6,7 @@
 mod input;
 use image::{ExtendedColorType, codecs::jpeg::JpegEncoder};
 use rayon::prelude::*;
-use recordbyme::{
+use res_producer::{
     foundation::encode::{Codec, Quality},
     mp4::Writer,
     stream::Stream,

@@ -17,7 +17,7 @@ mod encoder;
 mod engine;
 #[cfg(any(test, feature = "screenshots"))]
 mod fixture;
-use recordbyme::{flv, foundation};
+use res_producer::{flv, foundation};
 mod input;
 mod library;
 mod live_face;
@@ -77,13 +77,17 @@ fn main() {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
+    // Direct launches and upgrades from portable builds can bypass Setup.
+    let warning = (!cfg!(any(test, feature = "screenshots"))
+        && res_producer::storage::import_previous().is_err())
+        .then_some("Some settings couldn’t be imported. Your earlier files are safe. Check disk space and folder permissions, then reopen RES Producer to retry.");
     let mut args = std::env::args_os().skip(1);
     let first = args.next().unwrap_or_default();
     // Retain the old host's argument layout. Ignore its former codec path.
     let editor = first == "--editor"
         && std::env::current_exe()?
             .file_stem()
-            .is_some_and(|s| s == "recordbyme-studio");
+            .is_some_and(|s| s == res_producer::legacy::HOST);
     let file = if first == "--edit" {
         args.next().map(std::path::absolute).transpose()?
     } else if std::path::Path::new(&first).is_absolute() {
@@ -177,17 +181,23 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return Ok(crate::prompter::sample(&cc.egui_ctx));
             }
             if quick {
-                return Ok(Box::new(quick::Quick::new(&cc.egui_ctx, dir, logo)));
+                let mut app = quick::Quick::new(&cc.egui_ctx, dir, logo);
+                if let Some(text) = warning {
+                    app.message(text);
+                }
+                return Ok(Box::new(app));
             }
             if editing {
-                return Ok(Box::new(edit::Workspace::new(
-                    &cc.egui_ctx,
-                    dir,
-                    logo,
-                    file,
-                )));
+                let mut app = edit::Workspace::new(&cc.egui_ctx, dir, logo, file);
+                if let Some(text) = warning {
+                    app.notice.get_or_insert_with(|| text.into());
+                }
+                return Ok(Box::new(app));
             }
-            let studio = app::Studio::new(&cc.egui_ctx, dir, editor, logo);
+            let mut studio = app::Studio::new(&cc.egui_ctx, dir, editor, logo);
+            if let Some(text) = warning {
+                studio.engine.notice.get_or_insert_with(|| text.into());
+            }
             #[cfg(feature = "screenshots")]
             let studio = screenshots::prepare(studio);
             Ok(Box::new(studio))

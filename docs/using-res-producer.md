@@ -4,7 +4,7 @@
 
 This guide covers **RES Producer 2.x for Windows x64**. Download the [Windows installer from RES Producer releases](https://github.com/cplymill/RES-Producer/releases). One installer adds three shortcuts under **Start → RES Producer**.
 
-**Check your version in Settings → About and updates.** The Windows download is Preview 13. This guide also marks features added in the [Preview 14 and 15 source builds](../studio/README.md#build).
+**Check your version in Settings → About and updates.** The current Windows download is [Preview 16](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.16). You can [upgrade directly](#install-or-upgrade-res-producer) from any earlier Windows 2.x preview.
 
 | What you want to do | Open | What to expect |
 | --- | --- | --- |
@@ -19,16 +19,20 @@ This guide covers **RES Producer 2.x for Windows x64**. Download the [Windows in
 3. Select **Record**, make a short test, then select **Stop rec**. Choose **Recordings** at the bottom right and play the MP4 to check picture and sound.
 4. To edit the last take, stop all outputs and choose **Edit last take** or press **Ctrl+E**.
 
-**Streaming and recording are separate controls.** To save a copy while streaming, start **Record** and confirm the **REC** indicator. Then choose **Go live** and confirm your [YouTube or Twitch destinations](studio.md#stream-to-youtube-or-twitch). In Preview 15, you can instead select **Record a local copy** in the **Go live** window. At the end of your show, [choose an outro](studio.md#finish-a-stream) and decide whether to keep recording.
+**Streaming and recording are separate controls.** To save a copy while streaming, start **Record** and confirm the **REC** indicator. Then choose **Go live** and confirm your [YouTube or Twitch destinations](studio.md#stream-to-youtube-or-twitch). Starting with Preview 15, you can also select **Record a local copy** in the **Go live** window. At the end of your show, [choose an outro](studio.md#finish-a-stream) and decide whether to keep recording.
 
 ## Install or upgrade RES Producer
 
 Close Studio, Quick Record and Video Editor before installing an update. The installer puts the app in `%LOCALAPPDATA%\Programs\RES Producer` and refreshes the Start menu shortcuts and any existing desktop shortcut.
 
+**Upgrading to Preview 16?** Run the installer over your existing preview and select **Upgrade**. You can skip intermediate versions. Setup installs `RESProducer.exe`, updates the Windows app entry and reconnects `.resproj` files that already opened in RES Producer. Your recordings and projects stay in place. Setup keeps your chosen recordings folder if it’s available and copies saved settings and avatars without overwriting newer copies.
+
+If you pinned an older version to the taskbar and the pin stops working, unpin it and pin **RES Producer** from Start. Update any personal scripts or custom shortcuts to use `%LOCALAPPDATA%\Programs\RES Producer\RESProducer.exe`.
+
 - If you have **Preview 7 or earlier**, run the latest RES Producer installer once to restore update checks.
 - **Preview 8** users can select **Settings → About and updates → Include preview releases**, then **Check for updates**.
 - **Preview 9 and later** check for updates automatically by default. See [Get updates](#get-updates) to review the settings.
-- **Upgrading from the 1.x desktop app?** You can keep it installed. The [archived 1.6.0 release](https://github.com/cplymill/RES-Producer/releases/tag/v1.6.0) and [original 1.x manual](https://github.com/cplymill/RES-Producer/blob/81a96258def6ffb3d8fb5edc42bec0f9a783ee8e/docs/using-record-by-me.md) cover that earlier version.
+- **Upgrading from the 1.x desktop app?** You can keep it installed. The [archived 1.6.0 release](https://github.com/cplymill/RES-Producer/releases/tag/v1.6.0) remains available for that version.
 
 In **Settings**, use **Language → Edit lexicon** to [rename controls or add a language](lexicon.md). To see your changes, save the text file, choose **Check file** and restart all app windows.
 

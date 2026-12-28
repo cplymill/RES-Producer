@@ -27,7 +27,7 @@ pub fn choose(media: Media) -> Result<Option<PathBuf>, &'static str> {
     let (filter, title) = match media {
         Media::Avatar => (
             w!(
-                "Avatar sheets and pictures\0*.rbm.png;*.png;*.jpg;*.jpeg\0Avatar v1 (*.rbm.png)\0*.rbm.png\0"
+                "Avatar sheets and pictures\0*.png;*.jpg;*.jpeg\0RES Producer Avatar v1\0*.res.png;*.rbm.png\0"
             ),
             w!("Choose an avatar sheet or picture"),
         ),
@@ -84,7 +84,7 @@ pub fn save(suggested: &Path) -> Result<Option<PathBuf>, &'static str> {
             w!("resproj"),
         ),
         Some("png") if crate::avatar_sheet::is_sheet(suggested) => (
-            w!("RES Producer Avatar v1\0*.rbm.png\0"),
+            w!("RES Producer Avatar v1\0*.res.png;*.rbm.png\0"),
             w!("Save an avatar sheet"),
             w!("png"),
         ),

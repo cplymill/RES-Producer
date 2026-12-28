@@ -223,7 +223,7 @@ impl Quick {
         }
         self.panel = Some(panel);
     }
-    fn message(&mut self, text: impl Into<String>) {
+    pub(crate) fn message(&mut self, text: impl Into<String>) {
         self.notice = text.into();
         self.panel = Some(Panel::Notice);
     }

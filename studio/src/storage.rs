@@ -1,4 +1,7 @@
 //! Local file handling shared by the application and Windows installer.
+mod profile;
+use crate::{bundle::BASE, legacy};
+pub use profile::import_previous;
 use serde_json::Value;
 use std::{
     ffi::OsString,
@@ -30,13 +33,22 @@ pub fn known(id: &GUID) -> io::Result<PathBuf> {
     }
 }
 
-pub fn local() -> Option<PathBuf> {
+fn app_data() -> Option<PathBuf> {
     let root = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
-    root.is_absolute().then(|| root.join("Record By Me/Native"))
+    root.is_absolute().then_some(root)
+}
+pub fn local() -> Option<PathBuf> {
+    Some(app_data()?.join(BASE).join("Native"))
+}
+pub fn studio() -> Option<PathBuf> {
+    Some(app_data()?.join(BASE).join("Studio"))
+}
+pub(crate) fn previous_native() -> Option<PathBuf> {
+    profile::previous_native(&app_data()?)
 }
 pub fn legacy() -> Option<PathBuf> {
     let root = PathBuf::from(std::env::var_os("APPDATA")?);
-    root.is_absolute().then(|| root.join("Record By Me"))
+    root.is_absolute().then(|| root.join(legacy::NAME))
 }
 
 pub fn local_path(name: &str, base: &Path) -> Result<PathBuf> {

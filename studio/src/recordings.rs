@@ -43,18 +43,30 @@ pub struct Folder {
 impl Folder {
     #[cfg(feature = "screenshots")]
     pub fn sample() -> Self {
-        Self::read(PathBuf::from("Videos"), None, None)
+        Self::read(PathBuf::from("Videos"), None, None, None)
     }
 
     pub fn current() -> Result<Self, String> {
-        Ok(Self::read(videos()?, storage::local(), storage::legacy()))
+        Ok(Self::read(
+            videos()?,
+            storage::local(),
+            storage::previous_native(),
+            storage::legacy(),
+        ))
     }
 
-    fn read(videos: PathBuf, native: Option<PathBuf>, legacy: Option<PathBuf>) -> Self {
+    fn read(
+        videos: PathBuf,
+        native: Option<PathBuf>,
+        previous: Option<PathBuf>,
+        legacy: Option<PathBuf>,
+    ) -> Self {
         let default = videos.join(BASE);
         let settings = native.map(|p| p.join("directory.json"));
+        // Setup can display the prior choice before any migration or writes.
+        let previous = previous.map(|p| p.join("directory.json"));
         let earlier = legacy.map(|p| p.join("recordings-settings.json"));
-        let path = [settings.as_ref(), earlier.as_ref()]
+        let path = [settings.as_ref(), previous.as_ref(), earlier.as_ref()]
             .into_iter()
             .flatten()
             .find_map(|file| {
@@ -125,7 +137,7 @@ pub fn library_roots(dir: &Path) -> impl Iterator<Item = PathBuf> {
         std::env::var_os("USERPROFILE")
             .map(PathBuf::from)
             .filter(|home| home.is_absolute())
-            .map(|home| home.join("Videos").join("Record By Me"))
+            .map(|home| home.join("Videos").join(crate::legacy::NAME))
             .filter(|old| {
                 use std::os::windows::fs::MetadataExt;
                 use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
@@ -188,15 +200,37 @@ mod tests {
         Folder::read(
             root.join("Videos"),
             Some(root.join("Native")),
+            Some(root.join("Previous")),
             Some(root.join("Legacy")),
         )
+    }
+
+    #[test]
+    fn setup_shows_the_previous_native_folder_before_migrating_settings() {
+        let work = tempfile::tempdir().unwrap();
+        let base = work.path();
+        let custom = base.join("My videos");
+        fs::create_dir(&custom).unwrap();
+        fs::create_dir(base.join("Previous")).unwrap();
+        fs::write(
+            base.join("Previous/directory.json"),
+            serde_json::json!({"recordingsDir":custom}).to_string(),
+        )
+        .unwrap();
+        let mut draft = read(base);
+        assert_eq!(draft.path, custom);
+        assert!(!base.join("Native").exists());
+        draft.reset();
+        draft.apply().unwrap();
+        assert!(read(base).is_default());
+        assert!(base.join("Previous/directory.json").is_file());
     }
 
     #[test]
     fn existing_videos_stay_put_and_a_fresh_or_upgraded_app_uses_the_new_name() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
-        let old = root.join("Videos/Record By Me");
+        let old = root.join("Videos").join(crate::legacy::NAME);
         let new = root.join("Videos/RES Producer");
         assert_eq!(read(root).path, new);
         fs::create_dir_all(&old).unwrap();
@@ -215,7 +249,7 @@ mod tests {
     fn setup_only_commits_a_choice_on_apply_and_respects_existing_preferences() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
-        let old = root.join("Videos/Record By Me");
+        let old = root.join("Videos").join(crate::legacy::NAME);
         let custom = root.join("Custom recordings");
         fs::create_dir_all(&old).unwrap();
         fs::create_dir(&custom).unwrap();
@@ -261,7 +295,7 @@ mod tests {
     fn never_fall_back_to_the_old_folder_on_conflicts_or_bad_settings() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
-        fs::create_dir_all(root.join("Videos/Record By Me")).unwrap();
+        fs::create_dir_all(root.join("Videos").join(crate::legacy::NAME)).unwrap();
         let file = root.join("Videos/RES Producer");
         fs::write(&file, b"unrelated").unwrap();
         fs::create_dir(root.join("Native")).unwrap();

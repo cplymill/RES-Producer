@@ -10,7 +10,7 @@ use crate::{
 use eframe::egui::{self, Context, Ui};
 use egui_phosphor::regular as icon;
 use feed::{Catalog, Release};
-use recordbyme::bundle::VERSION;
+use res_producer::bundle::VERSION;
 use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
@@ -24,14 +24,14 @@ pub(crate) fn license_text() -> &'static str {
     static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     TEXT.get_or_init(|| {
         let root = if cfg!(any(test, debug_assertions, feature = "screenshots")) {
-            Some(recordbyme::workspace_root())
+            Some(res_producer::workspace_root())
         } else {
             std::env::current_exe()
                 .ok()
                 .and_then(|exe| exe.parent().map(PathBuf::from))
         };
         root.and_then(|dir| {
-            recordbyme::storage::read_small(&dir.join("LICENSE.md"), 1024 * 1024).ok()
+            res_producer::storage::read_small(&dir.join("LICENSE.md"), 1024 * 1024).ok()
         })
         .and_then(|bytes| String::from_utf8(bytes).ok())
         .unwrap_or_else(|| {

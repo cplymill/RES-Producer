@@ -2,7 +2,9 @@
 
 [Try the Miso example](media/Miso.rbm.png) · [Read the illustrated PDF](RES-Producer-Avatar-Guide.pdf) · [Recording and streaming in Studio](studio.md)
 
-You can start with one picture. Studio can move it with a webcam, animate a set of expressions from your microphone, or show your real eyes and mouth over the drawing. Everything you need to share the artwork fits in one **`.rbm.png` file**.
+You can start with one picture. Studio can move it with a webcam, animate a set of expressions from your microphone, or show your real eyes and mouth over the drawing. Everything you need to share the artwork fits in one **Avatar v1 PNG file**.
+
+**Which filename should I use?** Preview 16 saves `River.res.png` by default. It also opens the `.rbm.png` files used in the illustrated guide and the Miso example. To share with someone on Preview 15 or earlier, rename a copy from `River.res.png` to `River.rbm.png`. The poses and placement settings are identical. You don’t need to convert the picture.
 
 For the offline guide, open **Studio → Sources → Avatar → ? → Save creator guide (PDF, English)…**. The PDF includes the Miso example as an attachment.
 
@@ -111,13 +113,13 @@ The background belongs to the current Studio session. It stays out of saved avat
 | --- | --- |
 | **Use avatar**, **Start camera tracking** or **Start live face** | Apply the design to Studio. Save a separate file to use it later. |
 | **Add to library** | Make a new local copy under **Custom → My avatars**. Pick another name if it is taken. |
-| **Save as…** | Write a portable file such as `River.rbm.png`. Keep both extensions. Send this one file as a document or attachment to preserve the pixels and optional placement settings. |
+| **Save as…** | Write a portable file such as `River.res.png`. Keep both extensions. Send this one file as a document or attachment to preserve the pixels and optional placement settings. |
 
 The recipient opens **Studio → Sources → Avatar → Import avatar**, chooses the file, selects a mode and applies it. They can use **Add to library** to keep a local copy. Each person chooses their own camera, microphone and background.
 
 **Privacy.** Anyone with a copy of the file can use or forward it. There is no account lock. Keep personal avatars in a private folder, check shared or synced locations and send only the file you intend to share. A person watching a stream can also capture what they see. Live camera frames, recordings, scene backgrounds and microphone settings stay out of the exported sheet. Anything visible in the artwork itself is included.
 
-To organize your library, open the folder button next to **My avatars**. Windows stores the files in `%LOCALAPPDATA%\Record By Me\Native\Avatars`. Rename or remove copies there, then reopen **Avatar**. Studio keeps up to 40 letters, numbers, spaces, underscores, hyphens or parentheses in the suggested filename. An empty cleaned name becomes `Avatar`. Reserved Windows names receive an extra word. Changing capitalization alone may still match an existing file.
+To organize your library, open the folder button next to **My avatars**. Starting with Preview 16, Windows stores the files in `%LOCALAPPDATA%\RES Producer\Native\Avatars`. On the first upgrade, Setup copies missing avatars into that folder and leaves the originals in place. Rename or remove copies there, then reopen **Avatar**. Studio keeps up to 40 letters, numbers, spaces, underscores, hyphens or parentheses in the suggested filename. An empty cleaned name becomes `Avatar`. Reserved Windows names receive an extra word. Changing capitalization alone may still match an existing file.
 
 ## 6. Rehearse before going live
 
@@ -128,7 +130,7 @@ To organize your library, open the folder button next to **My avatars**. Windows
 
 | What you see | What to check |
 | --- | --- |
-| Four heads at once | Check that the filename ends in `.rbm.png` and use **Import avatar** for the whole sheet. Show file extensions in Explorer if you suspect an extra suffix. |
+| Four heads at once | Check that the filename ends in `.res.png` (Preview 16 or later) or `.rbm.png` (all versions with Avatar v1) and use **Import avatar** for the whole sheet. Show file extensions in Explorer if you suspect an extra suffix. |
 | A white box around the drawing | Select **Transparent** and export the drawing with real alpha. A JPEG or a painted checkerboard remains visible. |
 | Double lips or a torn smile | Align the upper lip and both corners across poses. For Portrait motion, adjust the mouth guide. For Live face, cover the entire old smile or simplify the Rest drawing. |
 | Stiff mouth in Illustrated | Check the Speaking tile, chosen microphone, mute, volume and meter. A Rest-only picture has no speaking drawing. |
@@ -142,10 +144,10 @@ A plain sheet needs no extra software, metadata or registration. You can create 
 
 | Property | RES Producer Avatar v1 |
 | --- | --- |
-| Name | `<name>.rbm.png`, case-insensitive. The filename supplies the display name. A file called `River.png` loads as one picture even if it contains a grid. |
+| Name | `<name>.res.png` from Preview 16, or `<name>.rbm.png` for compatibility. Both endings are case-insensitive. The filename supplies the display name. A file called `River.png` loads as one picture even if it contains a grid. |
 | Encoding | One still PNG, exactly 1024 × 1024 pixels. Use 8-bit RGBA with straight alpha and sRGB colors for interchange. |
 | Grid | Four equal 512 × 512 cells. No dividers, labels, gutters or borders. The origin is the top-left pixel. |
-| Input limits | 16 MiB per sheet or image. Individual poses and backgrounds accept PNG or JPEG up to 4096 pixels per side. Studio honors photo orientation on import. A `.rbm.png` sheet always uses its original grid. |
+| Input limits | 16 MiB per sheet or image. Individual poses and backgrounds accept PNG or JPEG up to 4096 pixels per side. Studio honors photo orientation on import. An Avatar v1 sheet always uses its original grid. |
 | Empty cells | Rest must contain visible artwork. A completely transparent optional cell counts as missing. |
 | Single files | Studio fits each individual picture inside a square without stretching it and centers it on transparency. |
 

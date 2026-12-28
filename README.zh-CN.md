@@ -20,17 +20,17 @@
 
 > **为什么 GitHub 显示“commits behind”？** 本仓库最初从 Recordly 派生。如今 RES Producer 独立开发，Windows 应用和安装程序均已用 Rust 重写。这个数字统计的是 Recordly 分支中本分支未包含的提交。请到 [RES Producer 发布页](https://github.com/cplymill/RES-Producer/releases)查看本应用的更新。
 
-**[下载 Windows x64 版 Preview 13](https://github.com/cplymill/RES-Producer/releases/download/v2.0.0-preview.13/RESProducer-2.0.0-preview.13-windows-x64.exe)** · [发行说明和 SHA-256](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.13) · [Preview 13 源码 ZIP](https://github.com/cplymill/RES-Producer/releases/download/v2.0.0-preview.13/RESProducer-2.0.0-preview.13-source.zip)
+**[下载 Windows x64 版 Preview 16](https://github.com/cplymill/RES-Producer/releases/download/v2.0.0-preview.16/RESProducer-2.0.0-preview.16-windows-x64.exe)** · [发行说明和 SHA-256](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.16) · [Preview 16 源码 ZIP](https://github.com/cplymill/RES-Producer/releases/download/v2.0.0-preview.16/RESProducer-2.0.0-preview.16-source.zip)
 
 **RES Producer** 安装程序大小为 52.9 MB，未经数字签名，内含直播工作室、快速录制和视频编辑器。如果你使用的是 Preview 7 或更早版本，请手动运行一次此安装程序以恢复自动更新检查。
 
 [RES Producer 用户指南（英文）](docs/using-res-producer.md) · [查找录制文件](docs/using-res-producer.md#find-or-change-the-recordings-folder) · [从旧版升级](docs/using-res-producer.md#install-or-upgrade-res-producer)
 
-**[当前源码](studio/README.md#build)** · Preview 14 引入了 `.resproj` 项目格式，Preview 15 增加了[自定义直播片尾](docs/studio.md#finish-a-stream)。打开「设置 → 关于和更新」可以查看已安装的版本。
+**升级到 Preview 16** · 关闭直播工作室、快速录制和视频编辑器，然后[运行安装程序](docs/using-res-producer.md#install-or-upgrade-res-producer)。安装程序会安装 `RESProducer.exe` 并更新快捷方式。项目和录像仍保存在原来的位置。此版本支持 `.resproj` 项目和[自定义直播片尾](docs/studio.md#finish-a-stream)。
 
 [![工作室预览中的落日和左下角的 Orbit，右侧有混音器和两个直播平台，下方有五个场景](docs/media/native-studio.png)](docs/media/native-studio.png)
 
-**Preview 13 新功能** · 在直播工作室或快速录制中按 **Ctrl+P** 即可打开[内置提词器](docs/using-res-producer.md#read-from-the-built-in-teleprompter)。按**空格键**可以排练，也可以开启**跟随录制或直播**，让文稿在开始录制或直播时自动滚动。
+**内置提词器** · 在直播工作室或快速录制中按 **Ctrl+P** 即可打开[内置提词器](docs/using-res-producer.md#read-from-the-built-in-teleprompter)。按**空格键**可以排练，也可以开启**跟随录制或直播**，让文稿在开始录制或直播时自动滚动。
 
 ## 录制合成画面，或保留独立轨道
 
@@ -49,9 +49,9 @@
 ## 设置直播
 
 - **同时推流。** 选择 [YouTube、Twitch 或两个平台](docs/studio.md#stream-to-youtube-or-twitch)。开播前可以先在本地检查画面和声音。只有你主动选择保存时，推流密钥才会写入 Windows 凭据管理器。
-- **在 Preview 15 中结束直播。** 使用文字、图片或视频设置[片尾](docs/studio.md#finish-a-stream)。直播时按 **F6** 打开确认窗口。开始直播时勾选「同时录制本地副本」即可保存 MP4 文件。
+- **结束直播。** 使用文字、图片或视频设置[片尾](docs/studio.md#finish-a-stream)。直播时按 **F6** 打开确认窗口。开始直播时勾选「同时录制本地副本」即可保存 MP4 文件。
 - **自定义开场和休息画面。** 按 **F5** 显示「即将开始」，按 **F4** 显示「稍后回来」。两个场景可分别设置标题、图片或[循环视频](docs/studio.md#set-up-starting-soon-and-be-right-back)。视频可播放自带音频，此时麦克风和电脑声音保持静音。
-- **自定义出镜方式。** 拖动摄像头或虚拟形象即可调整位置和大小。可从 20 个内置角色中选择，也可以导入图片或制作包含四种表情的 `.rbm.png` 文件。**Illustrated** 显示绘制的表情，**Live face** 会让观众看到你真实的眼睛和嘴巴。
+- **自定义出镜方式。** 拖动摄像头或虚拟形象即可调整位置和大小。可从 20 个内置角色中选择，也可以导入图片或制作包含四种表情的[虚拟形象文件](docs/avatar-v1.md)。**Illustrated** 显示绘制的表情，**Live face** 会让观众看到你真实的眼睛和嘴巴。
 
 | [虚拟形象库](docs/avatar-v1.md#try-one-in-a-minute) | [带音频的开场视频](docs/studio.md#set-up-starting-soon-and-be-right-back) |
 | --- | --- |
@@ -63,7 +63,7 @@
 
 直播工作室只需对画面和声音编码一次，就能通过独立队列将同一份数据写入本地 MP4，并发送到 YouTube 和 Twitch。视频时钟在独立线程上运行，移动或最小化窗口时录制仍按原来的节奏继续。
 
-原生应用使用 Windows 媒体服务，并可调用兼容的硬件编码器。[Preview 13 的 Windows 安装程序](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.13)大小为 52.9 MB，比 [1.6.0 桌面版的 184.5 MB 安装程序](https://github.com/cplymill/RES-Producer/releases/tag/v1.6.0)缩小了约 71%。这是重写应用和调整打包内容共同带来的效果。详见[媒体引擎说明](docs/rust-migration.md#runtime-boundaries)。
+原生应用使用 Windows 媒体服务，并可调用兼容的硬件编码器。[Preview 16 的 Windows 安装程序](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.16)大小为 52.9 MB，比 [1.6.0 桌面版的 184.5 MB 安装程序](https://github.com/cplymill/RES-Producer/releases/tag/v1.6.0)缩小了约 71%。这是重写应用和调整打包内容共同带来的效果。详见[媒体引擎说明](docs/rust-migration.md#runtime-boundaries)。
 
 - **语言。** 从十种内置语言中选择，或通过「设置 → 语言 → 编辑词表」[修改按钮文字或添加语言](docs/lexicon.md)。
 - **项目文件。** 从预览版 14 起，项目保存为 `.resproj` 文件。要导入早期项目，请选择“打开 → 所有文件”，然后另存一份副本。请保留原始媒体和配套文件。

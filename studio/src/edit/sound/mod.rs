@@ -154,7 +154,8 @@ mod tests {
     #[test]
     #[ignore = "requires 7 second marker files and matching reference PCM"]
     fn marker_matrix() {
-        let root = std::path::PathBuf::from(std::env::var_os("RBM_AUDIO_MARKERS").unwrap());
+        let root =
+            std::path::PathBuf::from(std::env::var_os("RES_PRODUCER_AUDIO_MARKERS").unwrap());
         let mut failures = Vec::new();
         for file in std::fs::read_dir(&root).unwrap().flatten() {
             let path = file.path();
@@ -190,7 +191,8 @@ mod tests {
     #[test]
     #[ignore = "requires the 1.5 second format compatibility fixtures"]
     fn audio_matrix() {
-        let root = std::path::PathBuf::from(std::env::var_os("RBM_FORMAT_FIXTURES").unwrap());
+        let root =
+            std::path::PathBuf::from(std::env::var_os("RES_PRODUCER_FORMAT_FIXTURES").unwrap());
         let mut failures = vec![];
         for entry in std::fs::read_dir(&root).unwrap().flatten() {
             let file = entry.path();

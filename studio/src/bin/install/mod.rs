@@ -2,7 +2,8 @@
 //! settings, source footage, older desktop editions, or stream credentials.
 mod association;
 mod shell;
-use recordbyme::bundle::{self, APP, Inventory, RECEIPT, REMOVE};
+use res_producer::bundle::{self, APP, Inventory, RECEIPT, REMOVE};
+use res_producer::legacy;
 pub use shell::Paths;
 use std::{
     collections::BTreeSet,
@@ -42,9 +43,12 @@ fn regular(path: &Path) -> io::Result<fs::Metadata> {
     Ok(metadata)
 }
 fn verify_listing(root: &Path) -> io::Result<Inventory> {
-    regular(root)?;
-    regular(&root.join(RECEIPT))?;
     let inv = Inventory::installed(root)?;
+    if inv.receipt() == legacy::RECEIPT && root.join(APP).try_exists()? {
+        return Err(io::Error::other(
+            "The new application filename is already in use by another file.",
+        ));
+    }
     for e in &inv.files {
         // Validate from the root out. Even querying a deeper component
         // before its parent could follow an unexpected junction.
@@ -82,7 +86,7 @@ fn idle(root: &Path, removing: bool) -> io::Result<()> {
     // exits. Retry only lock errors, with one deadline for the entire check.
     let deadline = Instant::now() + Duration::from_secs(2);
     // During an upgrade, the preceding installer may still own helper processes.
-    for name in [APP, REMOVE].into_iter().chain(
+    for name in [APP, legacy::APP, REMOVE].into_iter().chain(
         bundle::PREVIEW_1
             .iter()
             .copied()
@@ -98,7 +102,15 @@ fn idle(root: &Path, removing: bool) -> io::Result<()> {
                 Err(e) => return Err(e),
                 Ok(_) => {}
             }
-            match fs::OpenOptions::new().read(true).share_mode(0).open(&path) {
+            // A running Windows image can still allow an exclusive read.
+            // Request write access to check the image lock. Opening an existing
+            // file without truncate/create leaves its bytes untouched.
+            match fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .share_mode(0)
+                .open(&path)
+            {
                 Ok(_) => break,
                 Err(e)
                     if e.raw_os_error().is_some_and(|n| {
@@ -107,7 +119,7 @@ fn idle(root: &Path, removing: bool) -> io::Result<()> {
                 {
                     if Instant::now() >= deadline {
                         return Err(io::Error::other(format!(
-                            "{name} is still in use. Close RES Producer and its editor before continuing. {e}"
+                            "Close Studio, Quick Record and Video Editor before continuing. A program file is still in use. {e}"
                         )));
                     }
                     std::thread::sleep(Duration::from_millis(75));
@@ -148,7 +160,7 @@ fn install_folder(stage: tempfile::TempDir, root: &Path) -> io::Result<Option<Pa
         let listed = verify_listing(root)?;
         idle(root, false)?;
         let shelter = tempfile::Builder::new()
-            .prefix(".recordbyme-old-")
+            .prefix(".res-producer-old-")
             .tempdir_in(root.parent().unwrap())?;
         let old = shelter.path().join("previous");
         fs::rename(root, &old)?;
@@ -173,7 +185,7 @@ fn install_folder(stage: tempfile::TempDir, root: &Path) -> io::Result<Option<Pa
     }
     if let Some((shelter, old, listed)) = previous {
         if remove_listed(&old, &listed, false).is_err()
-            || fs::remove_file(old.join(RECEIPT)).is_err()
+            || fs::remove_file(old.join(listed.receipt())).is_err()
             || fs::remove_dir(&old).is_err()
         {
             return Ok(Some(old));
@@ -183,12 +195,13 @@ fn install_folder(stage: tempfile::TempDir, root: &Path) -> io::Result<Option<Pa
     Ok(None)
 }
 
-pub fn previous_install(root: &Path) -> io::Result<Option<PathBuf>> {
-    let legacy = root.with_file_name(bundle::LEGACY_BASE);
-    if legacy.try_exists()? && regular(&legacy)?.is_dir() && legacy.join(RECEIPT).try_exists()? {
-        return Ok(Some(legacy));
-    }
-    Ok(None)
+pub fn is_upgrade(root: &Path) -> io::Result<bool> {
+    Ok(Inventory::receipt_at(root)?.is_some() || previous_install(root)?.is_some())
+}
+
+fn previous_install(root: &Path) -> io::Result<Option<PathBuf>> {
+    let earlier = root.with_file_name(legacy::INSTALL_DIR);
+    Ok(Inventory::receipt_at(&earlier)?.map(|_| earlier))
 }
 
 // Keep the first installation usable until the new files and their shell
@@ -196,12 +209,23 @@ pub fn previous_install(root: &Path) -> io::Result<Option<PathBuf>> {
 fn deploy(
     stage: tempfile::TempDir,
     root: &Path,
-    register: impl FnOnce(Option<&Path>) -> io::Result<()>,
+    register: impl FnOnce(&[PathBuf]) -> io::Result<()>,
 ) -> io::Result<String> {
     let previous = previous_install(root)?;
-    if let Some(legacy) = &previous {
-        verify_listing(legacy)?;
-        idle(legacy, false)?;
+    let mut targets = Vec::new();
+    if let Some(dir) = &previous {
+        let files = verify_listing(dir)?;
+        idle(dir, false)?;
+        targets.push(dir.join(if files.receipt() == legacy::RECEIPT {
+            legacy::APP
+        } else {
+            APP
+        }));
+    }
+    // Previews 10–15 already use the current folder. Only offer a prior
+    // target to the shell after install_folder has verified the inventory.
+    if Inventory::receipt_at(root)? == Some(legacy::RECEIPT) {
+        targets.push(root.join(legacy::APP));
     }
     let backup = install_folder(stage, root)?;
     let mut messages = Vec::new();
@@ -211,7 +235,7 @@ fn deploy(
             path.display()
         ));
     }
-    if let Err(e) = register(previous.as_deref()) {
+    if let Err(e) = register(&targets) {
         messages.push(format!(
             "Installed in {}. Windows couldn’t finish registering the app or its shortcuts. Run setup again to retry. {e}", root.display()
         ));
@@ -234,7 +258,7 @@ fn retire(root: &Path) -> io::Result<bool> {
     let list = verify_listing(root)?;
     idle(root, false)?;
     remove_listed(root, &list, false)?;
-    fs::remove_file(root.join(RECEIPT))?;
+    fs::remove_file(root.join(list.receipt()))?;
     if fs::read_dir(root)?.next().is_some() {
         return Ok(true);
     }
@@ -247,7 +271,7 @@ pub fn verify(path: &Path) -> io::Result<()> {
     // Programs folder, Start menu, desktop, registry or live uninstaller.
     let work = tempfile::tempdir()?;
     let root = work.path().join(bundle::BASE);
-    let legacy = work.path().join(bundle::LEGACY_BASE);
+    let legacy = work.path().join(legacy::INSTALL_DIR);
     // Reproduce a previous native installation, move it to the renamed
     // directory, then exercise another upgrade at the new location.
     for pass in 0..3 {
@@ -259,7 +283,12 @@ pub fn verify(path: &Path) -> io::Result<()> {
         }
         let mut registered = false;
         let status = deploy(staging, &root, |prior| {
-            if prior != (pass == 1).then_some(legacy.as_path()) {
+            let expected = if pass == 1 {
+                vec![legacy.join(APP)]
+            } else {
+                vec![]
+            };
+            if prior != expected {
                 return Err(io::Error::other("Unexpected migration source."));
             }
             shell::verify_links(&work, prior)?;
@@ -283,7 +312,7 @@ pub fn install(paths: &Paths, desktop: bool, progress: &Progress) -> io::Result<
     let parent = paths.root.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(parent)?;
     let stage = tempfile::Builder::new()
-        .prefix(".recordbyme-stage-")
+        .prefix(".res-producer-stage-")
         .tempdir_in(parent)?;
     bundle::unpack(&env::current_exe()?, &stage, |n| {
         progress.step((n * 850.) as u32)
@@ -349,25 +378,139 @@ mod tests {
         .unwrap();
         staging
     }
+    fn earlier_stage(parent: &Path, value: &str, version: u8) -> tempfile::TempDir {
+        let folder = stage(parent, value);
+        let root = folder.path();
+        let mut inv = Inventory::installed(root).unwrap();
+        inv.version = format!("2.0.0-preview.{version}");
+        inv.files
+            .iter_mut()
+            .find(|entry| entry.name == APP)
+            .unwrap()
+            .name = legacy::APP.into();
+        fs::rename(root.join(APP), root.join(legacy::APP)).unwrap();
+        fs::write(
+            root.join(legacy::RECEIPT),
+            serde_json::to_vec(&inv).unwrap(),
+        )
+        .unwrap();
+        fs::remove_file(root.join(RECEIPT)).unwrap();
+        folder
+    }
+
+    #[test]
+    #[ignore = "requires earlier installation folders and a packaged Windows installer"]
+    fn upgrade_from_installed_previews() {
+        // Read only the verified product files. Never execute the input apps
+        // or point install/remove operations at a real installation.
+        let inputs = PathBuf::from(env::var_os("RES_PRODUCER_UPGRADE_FIXTURES").unwrap());
+        let package = PathBuf::from(env::var_os("RES_PRODUCER_INSTALLER").unwrap());
+        let mut checked = 0;
+        for item in fs::read_dir(inputs).unwrap() {
+            let item = item.unwrap();
+            if !item.file_type().unwrap().is_dir() {
+                continue;
+            }
+            let source = item.path();
+            let prior = verify_listing(&source).unwrap();
+            assert_eq!(prior.receipt(), legacy::RECEIPT);
+            let version: u8 = prior.version.rsplit_once('.').unwrap().1.parse().unwrap();
+            let work = tempfile::tempdir().unwrap();
+            let root = work.path().join(bundle::BASE);
+            let earlier = if version < 10 {
+                work.path().join(legacy::INSTALL_DIR)
+            } else {
+                root.clone()
+            };
+            fs::create_dir(&earlier).unwrap();
+            for name in prior
+                .files
+                .iter()
+                .map(|f| f.name.as_str())
+                .chain([prior.receipt()])
+            {
+                let dst = earlier.join(name);
+                fs::create_dir_all(dst.parent().unwrap()).unwrap();
+                fs::copy(source.join(name), dst).unwrap();
+            }
+            assert!(is_upgrade(&root).unwrap());
+            let stage = tempfile::tempdir_in(work.path()).unwrap();
+            bundle::unpack(&package, &stage, |_| Ok(())).unwrap();
+            let mut registered = false;
+            let result = deploy(stage, &root, |targets| {
+                assert_eq!(targets, [earlier.join(legacy::APP)]);
+                shell::verify_links(&work, targets)?;
+                registered = true;
+                Ok(())
+            })
+            .unwrap();
+            assert!(registered, "{result}");
+            assert!(!earlier.join(legacy::APP).exists());
+            assert!(!earlier.join(legacy::RECEIPT).exists());
+            assert!(!work.path().join(legacy::INSTALL_DIR).exists());
+            let current = verify_listing(&root).unwrap();
+            assert_eq!(current.version, bundle::VERSION);
+            assert!(root.join(APP).is_file());
+            assert_eq!(current.receipt(), RECEIPT);
+            remove_listed(&root, &current, false).unwrap();
+            fs::remove_file(root.join(RECEIPT)).unwrap();
+            fs::remove_dir(root).unwrap();
+            assert_eq!(fs::read_dir(work.path()).unwrap().count(), 0);
+            checked += 1;
+            println!("Upgraded and removed {} in isolation", prior.version);
+        }
+        assert!(checked > 0);
+    }
+
+    #[test]
+    fn same_folder_upgrade_replaces_only_the_previous_installation() {
+        let work = tempfile::tempdir().unwrap();
+        let root = work.path().join(bundle::BASE);
+        assert!(!is_upgrade(&root).unwrap());
+        install_folder(earlier_stage(work.path(), "before", 15), &root).unwrap();
+        assert!(is_upgrade(&root).unwrap());
+        let old = root.join(legacy::APP);
+        let in_use = fs::File::open(&old).unwrap();
+        assert!(deploy(stage(work.path(), "new"), &root, |_| panic!()).is_err());
+        drop(in_use);
+        fs::write(root.join(APP), b"private file").unwrap();
+        assert!(deploy(stage(work.path(), "new"), &root, |_| panic!()).is_err());
+        assert_eq!(fs::read(root.join(APP)).unwrap(), b"private file");
+        assert_eq!(fs::read(&old).unwrap(), b"before");
+        fs::remove_file(root.join(APP)).unwrap();
+        let mut registered = false;
+        deploy(stage(work.path(), "new"), &root, |targets| {
+            assert_eq!(targets, std::slice::from_ref(&old));
+            shell::verify_links(&work, targets)?;
+            registered = true;
+            Ok(())
+        })
+        .unwrap();
+        assert!(registered);
+        assert!(!old.exists() && !root.join(legacy::RECEIPT).exists());
+        assert_eq!(fs::read(root.join(APP)).unwrap(), b"new");
+        assert_eq!(verify_listing(&root).unwrap().receipt(), RECEIPT);
+    }
+
     #[test]
     fn renamed_upgrade_keeps_media_and_registers_before_retiring_the_previous_app() {
         let work = tempfile::tempdir().unwrap();
-        let old = work.path().join(bundle::LEGACY_BASE);
+        let old = work.path().join(legacy::INSTALL_DIR);
         let new = work.path().join(bundle::BASE);
-        install_folder(stage(work.path(), "v1"), &old).unwrap();
+        install_folder(earlier_stage(work.path(), "v1", 9), &old).unwrap();
         fs::write(old.join("personal.mp4"), b"keep").unwrap();
         let report = deploy(stage(work.path(), "v2"), &new, |from| {
-            assert_eq!(from, Some(old.as_path()));
-            assert!(old.join(APP).is_file() && new.join(APP).is_file());
+            assert_eq!(from, [old.join(legacy::APP)]);
+            assert!(old.join(legacy::APP).is_file() && new.join(APP).is_file());
             Ok(())
         })
         .unwrap();
         assert!(report.contains("other files"));
         assert_eq!(fs::read(old.join("personal.mp4")).unwrap(), b"keep");
-        assert!(!old.join(APP).exists() && !old.join(RECEIPT).exists());
+        assert!(!old.join(legacy::APP).exists() && !old.join(legacy::RECEIPT).exists());
         assert_eq!(fs::read(new.join(APP)).unwrap(), b"v2");
         deploy(stage(work.path(), "v3"), &new, |from| {
-            assert!(from.is_none());
+            assert!(from.is_empty());
             Ok(())
         })
         .unwrap();
@@ -377,9 +520,9 @@ mod tests {
     #[test]
     fn a_registration_failure_retains_both_apps_and_a_retry_finishes_migration() {
         let work = tempfile::tempdir().unwrap();
-        let old = work.path().join(bundle::LEGACY_BASE);
+        let old = work.path().join(legacy::INSTALL_DIR);
         let new = work.path().join(bundle::BASE);
-        install_folder(stage(work.path(), "v1"), &old).unwrap();
+        install_folder(earlier_stage(work.path(), "v1", 9), &old).unwrap();
         let report = deploy(stage(work.path(), "v2"), &new, |_| {
             Err(io::Error::other("busy menu"))
         })
@@ -388,7 +531,7 @@ mod tests {
         verify_listing(&old).unwrap();
         verify_listing(&new).unwrap();
         deploy(stage(work.path(), "v2"), &new, |from| {
-            assert_eq!(from, Some(old.as_path()));
+            assert_eq!(from, [old.join(legacy::APP)]);
             Ok(())
         })
         .unwrap();
@@ -399,18 +542,18 @@ mod tests {
     #[test]
     fn upgrade_rejects_a_conflicting_target_or_modified_source() {
         let work = tempfile::tempdir().unwrap();
-        let old = work.path().join(bundle::LEGACY_BASE);
+        let old = work.path().join(legacy::INSTALL_DIR);
         let new = work.path().join(bundle::BASE);
-        install_folder(stage(work.path(), "v1"), &old).unwrap();
+        install_folder(earlier_stage(work.path(), "v1", 9), &old).unwrap();
         fs::create_dir(&new).unwrap();
         fs::write(new.join("private.txt"), b"keep").unwrap();
         assert!(deploy(stage(work.path(), "v2"), &new, |_| panic!()).is_err());
         assert_eq!(fs::read(new.join("private.txt")).unwrap(), b"keep");
         verify_listing(&old).unwrap();
         fs::rename(&new, work.path().join("other")).unwrap();
-        fs::write(old.join(APP), b"changed").unwrap();
+        fs::write(old.join(legacy::APP), b"changed").unwrap();
         assert!(deploy(stage(work.path(), "v2"), &new, |_| panic!()).is_err());
-        assert_eq!(fs::read(old.join(APP)).unwrap(), b"changed");
+        assert_eq!(fs::read(old.join(legacy::APP)).unwrap(), b"changed");
         assert!(!new.exists());
     }
 
@@ -418,7 +561,7 @@ mod tests {
     fn upgrade_removes_only_verified_preview_one_helpers() {
         let work = tempfile::tempdir().unwrap();
         let root = work.path().join("preview");
-        install_folder(stage(work.path(), "original"), &root).unwrap();
+        install_folder(earlier_stage(work.path(), "original", 15), &root).unwrap();
         let mut receipt = Inventory::installed(&root).unwrap();
         receipt.version = "2.0.0-preview.1".into();
         for &name in bundle::PREVIEW_1 {
@@ -430,7 +573,11 @@ mod tests {
                 digest: bundle::checksum(&path).unwrap(),
             });
         }
-        fs::write(root.join(RECEIPT), serde_json::to_vec(&receipt).unwrap()).unwrap();
+        fs::write(
+            root.join(legacy::RECEIPT),
+            serde_json::to_vec(&receipt).unwrap(),
+        )
+        .unwrap();
         verify_listing(&root).unwrap();
         fs::write(root.join(bundle::PREVIEW_1[0]), b"changed").unwrap();
         assert!(install_folder(stage(work.path(), "replacement"), &root).is_err());
@@ -476,6 +623,42 @@ mod tests {
         assert!(install_folder(stage(work.path(), "v2"), &root).is_err());
         assert_eq!(fs::read(root.join(APP)).unwrap(), b"changed");
     }
+    #[test]
+    fn windows_blocks_replacing_a_running_image_under_either_name() {
+        use std::process::{Command, Stdio};
+        // Run a copy of this test executable with no open file handles on
+        // itself. Holding a File would mask the behavior of a loaded image.
+        const CHILD: &str = "RES_PRODUCER_TEST_LOADED_IMAGE";
+        if env::var_os(CHILD).is_some() {
+            io::stdin().read_line(&mut String::new()).unwrap();
+            return;
+        }
+        let work = tempfile::tempdir().unwrap();
+        for (name, removing) in [(legacy::APP, false), (APP, true)] {
+            let image = work.path().join(name);
+            fs::copy(env::current_exe().unwrap(), &image).unwrap();
+            let original = bundle::checksum(&image).unwrap();
+            let mut child = Command::new(&image)
+                .args([
+                    "--exact",
+                    "install::tests::windows_blocks_replacing_a_running_image_under_either_name",
+                ])
+                .env(CHILD, "1")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap();
+            let result = idle(work.path(), removing);
+            let running = child.try_wait().unwrap().is_none();
+            drop(child.stdin.take());
+            assert!(child.wait().unwrap().success());
+            assert!(running && result.is_err(), "{name}");
+            idle(work.path(), removing).unwrap();
+            assert_eq!(bundle::checksum(&image).unwrap(), original);
+            fs::remove_file(image).unwrap();
+        }
+    }
+
     #[test]
     fn active_application_prevents_upgrade_and_removal() {
         let work = tempfile::tempdir().unwrap();

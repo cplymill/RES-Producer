@@ -1,6 +1,6 @@
 use crate::{capture::Pixels, flv::Hub, input};
-pub use recordbyme::foundation::encode::{Codec, Quality};
-pub use recordbyme::stream::detect;
+pub use res_producer::foundation::encode::{Codec, Quality};
+pub use res_producer::stream::detect;
 use std::{
     io,
     sync::{
@@ -22,7 +22,7 @@ pub const QUICK_MIXES: [([bool; 2], &str); 3] = [
 pub fn quick_sources(label: &[u8]) -> Option<[bool; 2]> {
     let suffix = label
         .strip_prefix(b"RES Producer")
-        .or_else(|| label.strip_prefix(b"Record By Me"))?;
+        .or_else(|| label.strip_prefix(res_producer::legacy::NAME.as_bytes()))?;
     QUICK_MIXES
         .iter()
         .find(|(_, name)| name.as_bytes().strip_prefix(b"RES Producer") == Some(suffix))
@@ -32,7 +32,7 @@ pub fn quick_sources(label: &[u8]) -> Option<[bool; 2]> {
 #[test]
 fn recognizes_both_generations_of_audio_track_labels() {
     for (sources, name) in QUICK_MIXES {
-        for brand in ["RES Producer", "Record By Me"] {
+        for brand in ["RES Producer", res_producer::legacy::NAME] {
             assert_eq!(
                 quick_sources(name.replace("RES Producer", brand).as_bytes()),
                 Some(sources)
@@ -60,7 +60,7 @@ pub struct Encoder {
 
 enum Target {
     Studio(Hub),
-    File(Box<recordbyme::mp4::Writer>),
+    File(Box<res_producer::mp4::Writer>),
 }
 impl Target {
     fn send(&mut self, tags: Vec<crate::flv::Tag>) -> io::Result<()> {
@@ -88,7 +88,7 @@ impl Encoder {
             .iter()
             .find(|(pair, _)| *pair == sources)
             .map(|(_, name)| *name);
-        let file = recordbyme::mp4::Writer::live(dest.as_file().try_clone()?, q, label)?;
+        let file = res_producer::mp4::Writer::live(dest.as_file().try_clone()?, q, label)?;
         Self::open(q, codec, Target::File(Box::new(file)), label.is_some())
     }
 
@@ -115,7 +115,8 @@ impl Encoder {
                 Target::Studio(hub) => Some(hub.clone()),
                 _ => None,
             });
-            let mut stream = match recordbyme::stream::Stream::new(codec, q, audio.then_some(128)) {
+            let mut stream = match res_producer::stream::Stream::new(codec, q, audio.then_some(128))
+            {
                 Ok(stream) => stream,
                 Err(error) => {
                     let _ = signal.send(Err(io::Error::other(error.to_string())));

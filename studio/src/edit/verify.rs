@@ -21,7 +21,7 @@ pub fn installed() -> Result<()> {
 /// Encode moving color bars with a silent stereo track. This checks that
 /// both codecs are actually usable on the machine running verification.
 pub(crate) fn sample(path: &Path, q: Quality, frames: u64) -> io::Result<()> {
-    use recordbyme::{mp4::Writer, stream::Stream};
+    use res_producer::{mp4::Writer, stream::Stream};
     let mut stream = Stream::new(Codec::Cpu, q, Some(128))?;
     let mut writer = Writer::export(File::create_new(path)?, q, true, frames)?;
     let (w, h) = (q.width as usize, q.height as usize);
@@ -76,7 +76,7 @@ pub(crate) fn edit_take(
     assets::decode_image(&edit.wallpaper)?;
     super::cursor::verify_assets()?;
     let backgrounds = assets::backgrounds();
-    if recordbyme::wallpapers::COLLECTION
+    if res_producer::wallpapers::COLLECTION
         .iter()
         .any(|(_, file)| !backgrounds.contains(&format!("/wallpapers/{file}")))
     {

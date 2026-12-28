@@ -67,13 +67,15 @@ The editor reuses one Rust compositor for playback and export. It preserves olde
 
 | Location | Contents |
 | --- | --- |
-| `%LOCALAPPDATA%\Programs\RES Producer` | Starting with Preview 10, both fresh installs and upgrades use this per-user folder. Setup refreshes the Windows app entry and managed shortcuts before removing verified application files from `Programs\Record By Me Native`. |
+| `%LOCALAPPDATA%\Programs\RES Producer` | Setup installs `RESProducer.exe` from Preview 16 onward. It recognizes both earlier native install locations, refreshes managed shortcuts and updates the Windows app entry. |
 | Windows Videos folder → `RES Producer` | Default for new recordings and upgrades. A valid saved local folder takes priority. The app follows the Windows Videos location on a local drive, normally `%USERPROFILE%\Videos`. |
-| `%USERPROFILE%\Videos\Record By Me` | Earlier recordings stay in place so project references keep working. With the new default selected, the library also looks here for existing media, projects and recoverable takes. |
-| `%LOCALAPPDATA%\Record By Me\Native` | Personal lexicon, native preferences, recent items, optional speech model, fonts and update cache |
-| `%LOCALAPPDATA%\Record By Me\Studio\layout.toml` | Studio layout, processing settings, encoding preferences and scene customizations |
-| `%APPDATA%\Record By Me` | Earlier local recording paths, shortcut bindings and recent items. RES Producer manages its own appearance, editor preferences, backgrounds, narration and update preferences. |
+| Previous Videos folder | Existing media stays in place so project references keep working. With the default selected, the library also checks the previous folder for media, projects and recoverable takes. |
+| `%LOCALAPPDATA%\RES Producer\Native` | Starting with Preview 16, this holds the personal lexicon, native preferences, recent items, saved avatars, optional speech model, fonts and update cache. |
+| `%LOCALAPPDATA%\RES Producer\Studio\layout.toml` | Studio layout, processing settings, encoding preferences and scene customizations in Preview 16 and later |
+| Earlier desktop settings | The app can read earlier recording paths, shortcut bindings and recent items from the previous roaming profile. |
 | Windows Credential Manager | Stream keys that you explicitly choose to remember |
+
+Preview 16 copies missing settings and library items from earlier native previews once, during setup or the first direct launch. Existing files in the new profile take priority. Original files stay in place for older projects. Stream keys stay in Windows Credential Manager and migrate separately when accessed.
 
 Studio starts with capture sources and destinations off. Keys stay out of project files. **Go live** requires an explicit confirmation. A keyless connection check or local RTMP test cannot verify a real account, channel permissions, bitrate limits or audience delivery.
 
