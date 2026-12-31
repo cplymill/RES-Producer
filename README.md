@@ -20,13 +20,13 @@
 
 > **Why does GitHub say “commits behind”?** This repository began as a fork of Recordly. RES Producer is now an independent project with a Windows app and installer rewritten in Rust. GitHub counts changes on Recordly’s branch that aren’t in this one. To check for RES Producer updates, use [our releases](https://github.com/cplymill/RES-Producer/releases).
 
-**[Download Preview 16 for Windows x64](https://github.com/cplymill/RES-Producer/releases/download/v2.0.0-preview.16/RESProducer-2.0.0-preview.16-windows-x64.exe)** · [Release notes and SHA-256](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.16) · [Preview 16 source ZIP](https://github.com/cplymill/RES-Producer/releases/download/v2.0.0-preview.16/RESProducer-2.0.0-preview.16-source.zip)
+**[Download Preview 17 for Windows x64](https://github.com/cplymill/RES-Producer/releases/download/v2.0.0-preview.17/RESProducer-2.0.0-preview.17-windows-x64.exe)** · [Release notes and SHA-256](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.17) · [Preview 17 source ZIP](https://github.com/cplymill/RES-Producer/releases/download/v2.0.0-preview.17/RESProducer-2.0.0-preview.17-source.zip)
 
-The unsigned 52.9 MB **RES Producer** installer includes Studio, Quick Record and Video Editor. If you use Preview 7 or earlier, run this installer once to restore automatic update checks.
+The unsigned 53.0 MB **RES Producer** installer includes Studio, Quick Record and Video Editor. If you use Preview 7 or earlier, run this installer once to restore automatic update checks.
 
 [RES Producer user guide](docs/using-res-producer.md) · [Find your recordings](docs/using-res-producer.md#find-or-change-the-recordings-folder) · [Upgrade from an earlier version](docs/using-res-producer.md#install-or-upgrade-res-producer)
 
-**Upgrading to Preview 16?** Close Studio, Quick Record and Video Editor, then [run the installer](docs/using-res-producer.md#install-or-upgrade-res-producer). It installs `RESProducer.exe` and updates your shortcuts. Your projects and recordings stay in place. This preview includes `.resproj` projects and [custom stream endings](docs/studio.md#finish-a-stream).
+**Upgrading to Preview 17?** Close Studio, Quick Record and Video Editor, then [run the installer](docs/using-res-producer.md#install-or-upgrade-res-producer). It installs `RESProducer.exe` and updates your shortcuts. Your projects and recordings stay in place. Studio and Quick Record now check for microphone input before recording and [warn you if it drops out](docs/using-res-producer.md#check-microphone-interruptions).
 
 [![RES Producer Studio showing a sunset with Orbit in the lower left, the audio mixer, five scenes and two streaming destinations](docs/media/native-studio.png)](docs/media/native-studio.png)
 
@@ -63,7 +63,7 @@ The unsigned 52.9 MB **RES Producer** installer includes Studio, Quick Record an
 
 Studio encodes the picture and audio once, then sends the same output to a local MP4, YouTube and Twitch through separate queues. The video clock runs on its own thread, so moving a window or minimizing Studio keeps the recording on schedule.
 
-The native app uses Windows media services and can use a compatible hardware encoder. The [Preview 16 Windows installer](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.16) is 52.9 MB, about 71% smaller than the [184.5 MB desktop installer for 1.6.0](https://github.com/cplymill/RES-Producer/releases/tag/v1.6.0). The smaller download reflects both the Rust rewrite and changes to the bundled tools. See [how the media engine works](docs/rust-migration.md#runtime-boundaries).
+The native app uses Windows media services and can use a compatible hardware encoder. The [Preview 17 Windows installer](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.17) is 53.0 MB, about 71% smaller than the [184.5 MB desktop installer for 1.6.0](https://github.com/cplymill/RES-Producer/releases/tag/v1.6.0). The smaller download reflects both the Rust rewrite and changes to the bundled tools. See [how the media engine works](docs/rust-migration.md#runtime-boundaries).
 
 - **Language.** Choose from ten built-in languages or use **Settings → Language → Edit lexicon** to [rename a control or add a language](docs/lexicon.md).
 - **Project files in Preview 14 and later.** Save edits as `.resproj` files. For earlier projects, use **Open → All files**, then save a new copy. Keep your media with it.

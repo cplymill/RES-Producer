@@ -2,9 +2,9 @@
 
 [Record a window](#record-a-screen-or-window) · [Find your recordings](#find-or-change-the-recordings-folder) · [Go live](studio.md#stream-to-youtube-or-twitch) · [Use the teleprompter](#read-from-the-built-in-teleprompter) · [Edit](#edit-a-take) · [Export](#save-reopen-and-share)
 
-This guide covers **RES Producer 2.x for Windows x64**. Download the [Windows installer from RES Producer releases](https://github.com/cplymill/RES-Producer/releases). One installer adds three shortcuts under **Start → RES Producer**.
+This guide covers **RES Producer 2.x for Windows x64**. [Download the unsigned Preview 17 installer](https://github.com/cplymill/RES-Producer/releases/download/v2.0.0-preview.17/RESProducer-2.0.0-preview.17-windows-x64.exe) (53.0 MB). One installer adds three shortcuts under **Start → RES Producer**.
 
-**Check your version in Settings → About and updates.** The current Windows download is [Preview 16](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.16). You can [upgrade directly](#install-or-upgrade-res-producer) from any earlier Windows 2.x preview.
+**Check your version in Settings → About and updates.** See the [Preview 17 release notes and checksums](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.17). You can [upgrade directly](#install-or-upgrade-res-producer) from any earlier Windows 2.x preview.
 
 | What you want to do | Open | What to expect |
 | --- | --- | --- |
