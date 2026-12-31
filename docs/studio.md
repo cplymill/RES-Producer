@@ -22,6 +22,14 @@ Studio saves the composed picture and one mixed stereo track. For independent mi
 
 When you close Studio, it remembers your overlay, quality, hardware encoding preference, microphone filters and scene customizations. You choose what to capture and where to stream each time.
 
+## Check your microphone before a game
+
+Starting with **Preview 17**, choose your input in **Audio mixer → Microphone**. Say a few words with the game running and check that the meter moves. If you use a virtual mixer, check its routing too. Selecting the physical microphone directly can help isolate a problem.
+
+Studio waits for fresh audio from the selected microphone before enabling **Record** and **Go live**. You can stay quiet during this check. To record without your voice, choose **Off** or mute the microphone. Starting soon, Be right back and Ending already silence the mic. Check the meter when you switch back to a presenter scene.
+
+If the microphone drops out, a warning appears above the preview. RES Producer keeps the recording and streams running while it retries the same microphone. Check the cable or reconnect the device. If Windows gives it a new identity, select it again. Words spoken while the input was missing cannot be recovered. [Check the microphone log and review your take](using-res-producer.md#check-microphone-interruptions).
+
 ## Read a script on camera
 
 Choose **Prompter** beside the gear or press **Ctrl+P**. Move the reading window close to the lens. To begin when your presentation starts, turn on **Follow output** and choose **Read script**. Switch from **Starting soon** to a presenter scene when you are ready. The reader holds your place on **Be right back** and resumes when you return.

@@ -515,6 +515,43 @@ fn full_window_keeps_the_avatar_action_visible_and_does_not_recall_a_key() {
 }
 
 #[test]
+fn stalled_mic_warns_in_studio_and_preflight_without_starting_an_output() {
+    let mut screen = Screen::new(900., 596.);
+    let f = crate::audio::Feed::microphone();
+    screen.studio.engine.program.channels[1].source = Some(f.clone());
+    screen.studio.engine.program.screen.set(Pixels {
+        width: 320,
+        height: 180,
+        bgra: vec![120; 320 * 180 * 4],
+    });
+    f.test_disconnect();
+    screen.settle();
+    let warning = "No microphone data. Retrying the selected mic…";
+    assert!(screen.labels.iter().any(|(t, _)| t == warning));
+    screen.click("Record");
+    assert!(!screen.studio.engine.active());
+    assert!(screen.studio.engine.program.channels[1].source.is_some());
+    screen.key(Key::F11);
+    screen.settle();
+    assert!(screen.labels.iter().any(|(t, _)| t == warning));
+    screen.key(Key::F11);
+    screen.click("Go live");
+    assert!(
+        screen
+            .labels
+            .iter()
+            .any(|(t, _)| t.contains("Wait for the microphone"))
+    );
+    screen.key(Key::Escape);
+    screen.click(egui_phosphor::regular::MICROPHONE);
+    assert!(screen.studio.engine.can_start());
+    assert!(!screen.labels.iter().any(|(t, _)| t == warning));
+    screen.key(Key::F5);
+    assert!(screen.studio.engine.can_start());
+    assert!(!screen.studio.engine.active());
+}
+
+#[test]
 fn break_allows_setting_the_next_mic_state_without_sending_audio() {
     let mut screen = Screen::new(900., 596.);
     screen.studio.engine.program.channels[1].source = Some(crate::audio::Feed::default());

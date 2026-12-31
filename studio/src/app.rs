@@ -80,7 +80,7 @@ pub struct Studio {
     pub focus: bool,
     monitor: Option<audio::Monitor>,
     reference: audio::Reference,
-    pub devices: [Option<(String, cpal::Stream)>; 2],
+    pub devices: [Option<(String, audio::Capture)>; 2],
     pub screens: Vec<(Source, String)>,
     pub cameras: Vec<CameraDevice>,
     pub audio: DeviceList,
@@ -343,7 +343,7 @@ impl Studio {
             };
             // Either input may be chosen first or changed later. The only
             // writer to this echo reference is an explicitly selected output.
-            let (stream, feed) = audio::open(device, input, Some(self.reference.clone()))?;
+            let (stream, feed) = audio::connect(device, input, Some(self.reference.clone()))?;
             self.devices[channel] = Some((audio::device_name(device), stream));
             track.source = Some(feed);
             track.muted = false;
@@ -404,7 +404,8 @@ impl Studio {
         } else if self.engine.can_start() {
             self.outline.clear();
             self.engine.start_recording();
-        } else if !self.engine.program.scene.is_card() {
+        } else if !self.engine.program.scene.is_card() && !self.engine.program.mic_state().waiting()
+        {
             self.choose_scene(self.engine.program.scene);
         }
     }
@@ -474,18 +475,15 @@ impl Studio {
                 self.engine.notice = Some("Face tracking unavailable. Camera stopped. Avatar stays on with voice control.".into());
             }
         }
-        for i in 0..2 {
-            if self.engine.program.channels[i]
-                .source
-                .as_ref()
-                .is_some_and(|f| f.lost())
-            {
-                let _ = self.select_audio(i, None);
-                self.engine.notice = Some(format!(
-                    "{} disconnected. Choose a device to restore audio.",
-                    ["Desktop audio", "Microphone"][i]
-                ));
-            }
+        // The microphone supervisor retains the selected endpoint and retries.
+        if self.engine.program.channels[0]
+            .source
+            .as_ref()
+            .is_some_and(audio::Feed::lost)
+        {
+            let _ = self.select_audio(0, None);
+            self.engine.notice =
+                Some("Desktop audio disconnected. Choose a device to restore audio.".into());
         }
         let scene = self.engine.program.scene;
         self.engine.program.ending_message = style::tr("Thanks for watching!");
@@ -591,7 +589,10 @@ impl eframe::App for Studio {
             recording: self.engine.recording().is_some(),
             streaming: self.engine.streaming(),
         };
-        match self.tray.poll(frame, status) {
+        match self
+            .tray
+            .poll(frame, status, self.engine.program.mic_state())
+        {
             Some(crate::tray::Action::StopRecording) => self.engine.stop_recording(),
             Some(crate::tray::Action::EndStream)
                 if !self.closing && self.engine.ending().is_none() =>

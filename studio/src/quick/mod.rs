@@ -106,7 +106,7 @@ impl Panel {
             Self::Source => 332.,
             Self::Settings => 444.,
             Self::Sound | Self::Camera => 255.,
-            Self::Microphone => 325.,
+            Self::Microphone => 350.,
             Self::Delay => 105.,
             Self::Discard => 133.,
             Self::Notice => 165.,
@@ -115,7 +115,7 @@ impl Panel {
 }
 struct Live {
     screen: Screen,
-    _streams: Vec<cpal::Stream>,
+    _streams: Vec<audio::Capture>,
     program: Program,
     pointer: Option<Source>,
     opened: Instant,
@@ -277,7 +277,7 @@ impl Quick {
                 } else {
                     audio::Input::Mic(self.settings.cleanup)
                 };
-                let (stream, feed) = audio::open(device, input, reference.clone())?;
+                let (stream, feed) = audio::connect(device, input, reference.clone())?;
                 program.channels[i].source = Some(feed);
                 streams.push(stream);
             }
@@ -335,6 +335,13 @@ impl Quick {
         if Instant::now() < deadline {
             return;
         }
+        if live.program.mic_state().waiting() {
+            if deadline.elapsed() >= Duration::from_secs(8) {
+                self.release();
+                self.message(style::tr(audio::NOT_READY));
+            }
+            return;
+        }
         self.recorder = Some(Recorder::start(Request {
             dir: self.dir.clone(),
             program: live.program.clone(),
@@ -347,6 +354,18 @@ impl Quick {
         if !FIXTURE {
             self.hotkeys = Some(Hotkeys::listen(ctx.clone()))
         }
+    }
+    fn mic_state(&self) -> audio::MicState {
+        if self
+            .recorder
+            .as_ref()
+            .is_some_and(|r| r.paused || r.finishing)
+        {
+            return audio::MicState::Ready;
+        }
+        self.live
+            .as_ref()
+            .map_or(audio::MicState::Ready, |l| l.program.mic_state())
     }
     fn stop(&mut self, discard: bool) {
         if let Some(r) = &mut self.recorder {
@@ -368,7 +387,11 @@ impl Quick {
                 self.last = Some(saved.path.clone());
                 library::Recent::remember(&saved.path);
                 if let Some(warning) = saved.warning {
-                    self.message(format!("Recording saved. {warning}"));
+                    self.message(format!(
+                        "{} {}",
+                        style::tr("Recording saved."),
+                        style::tr(&warning)
+                    ));
                     self.closing = false;
                 } else if !self.closing && self.settings.edit_after && !FIXTURE {
                     if let Err(e) = library::start("--edit", Some(&saved.path)) {
@@ -384,7 +407,7 @@ impl Quick {
             Ok(None) => {}
             Err(e) => {
                 self.closing = false;
-                self.message(e)
+                self.message(style::tr(&e))
             }
         }
         if self.closing {
@@ -510,7 +533,7 @@ impl eframe::App for Quick {
         let status = crate::tray::Status::Quick {
             paused: self.recorder.as_ref().map(|r| r.paused),
         };
-        match self.tray.poll(frame, status) {
+        match self.tray.poll(frame, status, self.mic_state()) {
             Some(crate::tray::Action::Pause | crate::tray::Action::Resume) => {
                 if let Some(r) = &mut self.recorder {
                     r.pause();

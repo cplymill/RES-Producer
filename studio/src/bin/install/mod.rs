@@ -413,8 +413,12 @@ mod tests {
             }
             let source = item.path();
             let prior = verify_listing(&source).unwrap();
-            assert_eq!(prior.receipt(), legacy::RECEIPT);
             let version: u8 = prior.version.rsplit_once('.').unwrap().1.parse().unwrap();
+            let renamed = version >= 16;
+            assert_eq!(
+                prior.receipt(),
+                if renamed { RECEIPT } else { legacy::RECEIPT }
+            );
             let work = tempfile::tempdir().unwrap();
             let root = work.path().join(bundle::BASE);
             let earlier = if version < 10 {
@@ -438,7 +442,11 @@ mod tests {
             bundle::unpack(&package, &stage, |_| Ok(())).unwrap();
             let mut registered = false;
             let result = deploy(stage, &root, |targets| {
-                assert_eq!(targets, [earlier.join(legacy::APP)]);
+                if renamed {
+                    assert!(targets.is_empty());
+                } else {
+                    assert_eq!(targets, [earlier.join(legacy::APP)]);
+                }
                 shell::verify_links(&work, targets)?;
                 registered = true;
                 Ok(())

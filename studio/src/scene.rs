@@ -1,5 +1,5 @@
 use crate::{
-    audio::Channel,
+    audio::{Channel, MicState},
     capture::{Feed, Pixels},
     cards::{Animation, Cards},
     clip::Clip,
@@ -229,6 +229,32 @@ impl Program {
     pub fn ready(&self, scene: Scene) -> bool {
         (!scene.needs_screen() || self.screen.get().is_some())
             && (!scene.needs_camera() || self.camera.get().is_some())
+    }
+    // Cards replace both live sources. A missing mic must never prevent a
+    // break, a stream ending or an explicitly silent recording.
+    pub fn mic_state(&self) -> MicState {
+        if self.scene.is_card() {
+            MicState::Ready
+        } else {
+            self.channels[1].mic_state()
+        }
+    }
+    pub fn start_clock(&self, fps: u64) -> std::time::Instant {
+        self.flush_audio();
+        let now = std::time::Instant::now();
+        if !self.scene.is_card()
+            && let Some(period) = self
+                .channels
+                .iter()
+                .filter_map(Channel::priming_period)
+                .max()
+        {
+            // Tick zero needs a full frame of new audio after the flush.
+            // Give it that frame and one device period, never pre-roll.
+            now + std::time::Duration::from_secs_f64(1. / fps as f64) + period
+        } else {
+            now
+        }
     }
     pub fn flush_audio(&self) {
         for ch in &self.channels {

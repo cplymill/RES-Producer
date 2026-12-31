@@ -363,7 +363,7 @@ impl Updates {
         ui.small(tr(
             "Stream to YouTube and Twitch together, switch scenes and animate a custom avatar.",
         ));
-        ui.small("Modified December 26, 2026 · AGPL-3.0-only · No warranty");
+        ui.small("Modified December 29, 2026 · AGPL-3.0-only · No warranty");
         ui.horizontal_wrapped(|ui| {
             ui.hyperlink_to(tr("Source code"), feed::REPOSITORY);
         });

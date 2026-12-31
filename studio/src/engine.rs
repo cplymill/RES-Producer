@@ -36,6 +36,8 @@ struct OnAir {
     revision: u64,
     preview: Option<Arc<Pixels>>,
     ending: Option<Ending>,
+    // Latched on the encoder thread, including while Studio is minimized.
+    mic_gap: bool,
 }
 impl OnAir {
     fn select(&mut self, program: &Program) {
@@ -49,6 +51,9 @@ impl OnAir {
             return None;
         }
         self.preview.clone_from(&frame);
+        if frame.is_some() && !self.program.scene.is_card() {
+            self.mic_gap |= self.program.channels[1].take_mic_gap();
+        }
         if frame.is_none() {
             // No microphone, arbitrary window or custom clip on source loss.
             self.program.scene = Scene::Break;
@@ -83,8 +88,7 @@ impl Session {
             let mut compositor = Compositor::default();
             let mut tick = 0u64;
             let fps = u64::from(q.fps);
-            live.lock().unwrap().program.flush_audio();
-            let clock = Instant::now();
+            let clock = live.lock().unwrap().program.start_clock(fps);
             while tick == 0 || !stop.load(Ordering::Acquire) {
                 let next = clock + Duration::from_secs_f64(tick as f64 / fps as f64);
                 if let Some(delay) = next.checked_duration_since(Instant::now()) {
@@ -190,6 +194,7 @@ pub struct Engine {
     pub codec: Codec,
     pub last: Option<PathBuf>,
     pub notice: Option<String>,
+    recording_mic_gap: bool,
     session: Option<Session>,
     tasks: [Option<Task>; 3],
 }
@@ -203,6 +208,7 @@ impl Engine {
             codec: Codec::Cpu,
             last: None,
             notice: None,
+            recording_mic_gap: false,
             session: None,
             tasks: [None, None, None],
         }
@@ -239,6 +245,7 @@ impl Engine {
     pub fn can_start(&self) -> bool {
         self.ending().is_none()
             && self.program.ready(self.program.scene)
+            && !self.program.mic_state().waiting()
             && self
                 .program
                 .active_clip()
@@ -255,6 +262,10 @@ impl Engine {
             return;
         }
         self.notice = None;
+        self.recording_mic_gap = false;
+        if let Some(session) = &self.session {
+            session.state.lock().unwrap().mic_gap = false;
+        }
         // A preview may already have played part or all of a one-shot video.
         if self.session.is_none()
             && self.program.scene == Scene::Ending
@@ -361,6 +372,9 @@ impl Engine {
         }
         if let Some(session) = &self.session {
             let mut live = session.state.lock().unwrap();
+            if self.tasks[0].is_some() {
+                self.recording_mic_gap |= live.mic_gap;
+            }
             let lost =
                 self.program.scene != live.program.scene || !self.program.ready(self.program.scene);
             if lost {
@@ -406,8 +420,13 @@ impl Engine {
                 let warning = match result {
                     Ok(Some(take)) => {
                         self.last = Some(take.path);
-                        take.interrupted
-                            .then_some("Recording interrupted. The partial take was saved.")
+                        if take.interrupted {
+                            Some("Recording interrupted. The partial take was saved.")
+                        } else if self.recording_mic_gap {
+                            Some(crate::style::tr(audio::GAP_WARNING))
+                        } else {
+                            None
+                        }
                     }
                     Ok(None) => None,
                     Err(message) => Some(message),

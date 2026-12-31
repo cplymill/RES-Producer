@@ -20,7 +20,7 @@ cargo test --release --locked --offline
 cargo run --release --locked --offline --bin package -- windows
 ```
 
-The last command writes `release/native-<version>/RESProducer-<version>-windows-x64.exe`. Run that one file to install. Setup shows the per-user application folder and a separate [recordings folder](../docs/using-res-producer.md#find-or-change-the-recordings-folder). Preview 16 installs `%LOCALAPPDATA%\Programs\RES Producer\RESProducer.exe` and refreshes Start menu and existing desktop shortcuts. It upgrades native Previews 1–15 directly and preserves the user’s chosen recordings folder. The checkbox adds a desktop shortcut if one is missing.
+The last command writes `release/native-<version>/RESProducer-<version>-windows-x64.exe`. Run that one file to install. Setup shows the per-user application folder and a separate [recordings folder](../docs/using-res-producer.md#find-or-change-the-recordings-folder). Preview 17 installs `%LOCALAPPDATA%\Programs\RES Producer\RESProducer.exe` and refreshes Start menu and existing desktop shortcuts. It upgrades native Previews 1–16 directly and preserves the user’s chosen recordings folder. The checkbox adds a desktop shortcut if one is missing.
 
 The first build needs an internet connection or a populated Cargo cache. After `cargo fetch`, the Windows build, standard tests and package verification work offline. The project uses Windows Media Foundation. If you have a Windows N edition, see [Microsoft’s Media Feature Pack instructions](https://support.microsoft.com/en-us/windows/experience/platform-variants/media-feature-pack-for-windows-n).
 
@@ -58,8 +58,11 @@ The default release suite uses temporary media, egui input events, Windows ML, t
 
 Run an individual opt-in test with `cargo test --release --locked --offline --bin RESProducer TEST_NAME -- --ignored --nocapture`. Read its requirements before running it.
 
+The default microphone tests use synthetic inputs. They check delayed startup, silent packets, automatic recovery, a simulated 350 ms game stall, audio and video timing on two local receivers, and the voice and game channels in the saved MP4. Quick Record also checks its separate microphone WAV. No physical microphone or external streaming account is required.
+
 | Test | What it uses |
 | --- | --- |
+| `hardware_mic_recovery_during_dual_stream_and_recording` | A 1080p60 hardware H.264 encoder, two loopback receivers and synthetic audio. Verifies recovery in the same MP4 after an input disconnect. |
 | `captures_its_own_window_and_stops_on_close` | A blank test window on an interactive Windows desktop |
 | `blank_window_through_quick_record_pause_project_edit_and_export` | A blank test window on an interactive desktop, temporary screen-only capture, pause, resume, project round trip, MP4, captions and GIF |
 | `preview_outline_is_temporary_excluded_and_nonactivating` | Temporary off-screen windows and Windows capture exclusion |

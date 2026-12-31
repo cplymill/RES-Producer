@@ -95,15 +95,44 @@ impl Quick {
                 15.,
                 color,
             );
+            let mic = self.mic_state();
+            let alert = mic.message();
             title(
                 ui,
-                pos2(82., 50.),
+                if alert.is_some() {
+                    pos2(205., 27.)
+                } else {
+                    pos2(82., 50.)
+                },
                 Align2::LEFT_CENTER,
                 &time_label(r.milliseconds() / 1000),
                 16.,
                 colors(ui).ink,
             );
-            if let Some(live) = &self.live {
+            if let Some(message) = alert {
+                let rect = area(78., 40., 213., 29.);
+                let ink = if mic.warning() {
+                    colors(ui).gold
+                } else {
+                    colors(ui).mint
+                };
+                paint(ui, rect, 6, colors(ui).field, ink);
+                let short = match mic {
+                    crate::audio::MicState::Retrying => "Mic lost · Retrying…",
+                    crate::audio::MicState::Silent => "Mic input is silent",
+                    _ => message,
+                };
+                title_in(
+                    ui,
+                    rect.shrink2(vec2(8., 0.)),
+                    Align2::CENTER_CENTER,
+                    tr(short),
+                    14.,
+                    ink,
+                );
+                ui.interact(rect, Id::new("mic warning"), Sense::hover())
+                    .on_hover_text(tr(message));
+            } else if let Some(live) = &self.live {
                 for (i, channel) in live.program.channels.iter().enumerate() {
                     let y = 28. + i as f32 * 22.;
                     let color = if channel.audible() {
@@ -196,7 +225,10 @@ impl Quick {
                 self.save_settings(&ctx);
             }
         } else if let Some(live) = &self.live {
-            let label = if let Some(deadline) = live.deadline {
+            let mic = self.mic_state();
+            let label = if mic.waiting() {
+                tr(mic.message().unwrap()).to_owned()
+            } else if let Some(deadline) = live.deadline {
                 let left = deadline
                     .saturating_duration_since(Instant::now())
                     .as_secs_f64()
@@ -211,7 +243,11 @@ impl Quick {
                 Align2::LEFT_CENTER,
                 &label,
                 19.,
-                colors(ui).mint,
+                if mic.warning() {
+                    colors(ui).gold
+                } else {
+                    colors(ui).mint
+                },
             );
             if button(
                 ui,

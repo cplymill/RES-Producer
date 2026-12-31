@@ -1,6 +1,6 @@
 [package]
 name = "res-producer"
-version = "2.0.0-preview.16"
+version = "2.0.0-preview.17"
 edition = "2024"
 repository = "https://github.com/cplymill/RES-Producer"
 license = "AGPL-3.0-only"

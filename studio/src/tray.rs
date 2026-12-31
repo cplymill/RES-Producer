@@ -99,6 +99,7 @@ impl Action {
 // app borrows, including when TrackPopupMenu runs a nested message loop.
 thread_local! {
     static STATUS: Cell<Option<Status>> = const { Cell::new(None) };
+    static MIC_WARNING: Cell<Option<&'static str>> = const { Cell::new(None) };
     static MENU_OPEN: Cell<bool> = const { Cell::new(false) };
     static PENDING: Cell<Option<Action>> = const { Cell::new(None) };
     static ADDED: Cell<bool> = const { Cell::new(false) };
@@ -117,7 +118,11 @@ fn display(hwnd: HWND, status: Status, modify: bool) -> bool {
     let mut icon = identity(hwnd);
     icon.uFlags = NIF_ICON | NIF_TIP | NIF_SHOWTIP | NIF_MESSAGE;
     icon.uCallbackMessage = CALLBACK;
-    let label = format!("RES Producer  ·  {}", status.caption());
+    let warning = MIC_WARNING.get();
+    let label = format!(
+        "RES Producer  ·  {}",
+        warning.unwrap_or_else(|| status.caption())
+    );
     for (dst, c) in icon.szTip[..127].iter_mut().zip(label.encode_utf16()) {
         *dst = c;
     }
@@ -127,10 +132,16 @@ fn display(hwnd: HWND, status: Status, modify: bool) -> bool {
         let Ok(module) = GetModuleHandleW(None) else {
             return false;
         };
-        let Ok(handle) = LoadIconW(
-            Some(HINSTANCE(module.0)),
-            PCWSTR(std::ptr::without_provenance(1)),
-        ) else {
+        // No balloon, beep, focus change or overlay over the game.
+        let handle = if warning.is_some() {
+            LoadIconW(None, IDI_WARNING)
+        } else {
+            LoadIconW(
+                Some(HINSTANCE(module.0)),
+                PCWSTR(std::ptr::without_provenance(1)),
+            )
+        };
+        let Ok(handle) = handle else {
             return false;
         };
         icon.hIcon = handle;
@@ -157,6 +168,7 @@ fn remove(hwnd: HWND) {
         let _ = RemoveWindowSubclass(hwnd, Some(callback), ID as usize);
     }
     STATUS.set(None);
+    MIC_WARNING.set(None);
     PENDING.set(None);
 }
 fn menu(hwnd: HWND, point: WPARAM) -> Option<Action> {
@@ -246,16 +258,30 @@ pub struct Tray {
     label: Option<&'static str>,
 }
 impl Tray {
-    pub fn poll(&mut self, frame: &eframe::Frame, status: Status) -> Option<Action> {
+    pub fn poll(
+        &mut self,
+        frame: &eframe::Frame,
+        status: Status,
+        mic: crate::audio::MicState,
+    ) -> Option<Action> {
         if cfg!(any(test, feature = "screenshots")) {
             return None;
         }
         let RawWindowHandle::Win32(win) = frame.window_handle().ok()?.as_raw() else {
             return None;
         };
-        self.update(HWND(win.hwnd.get() as *mut _), status)
+        self.update(HWND(win.hwnd.get() as *mut _), status, mic)
     }
-    fn update(&mut self, hwnd: HWND, status: Status) -> Option<Action> {
+    fn update(
+        &mut self,
+        hwnd: HWND,
+        status: Status,
+        mic: crate::audio::MicState,
+    ) -> Option<Action> {
+        let warning = mic.message().filter(|_| mic.warning()).map(tr);
+        if MIC_WARNING.replace(warning) != warning {
+            self.label = None;
+        }
         let last = STATUS.get();
         if last.is_none() {
             // Windows may have destroyed and recreated the native window.
@@ -278,6 +304,7 @@ impl Tray {
         if self.window != Some(hwnd) {
             if let Some(old) = self.window.take() {
                 remove(old);
+                MIC_WARNING.set(warning);
             }
             // SAFETY: borrowed current root window from this frame. Reference
             // data is the registered message number, no allocation to outlive.
@@ -341,6 +368,7 @@ mod tests {
     #[test]
     #[ignore = "requires the interactive Windows notification area"]
     fn icon_on_a_hidden_test_window_follows_state_and_is_removed() {
+        use crate::audio::MicState;
         // SAFETY: local hidden test window, destroyed on its creating thread.
         unsafe {
             let hwnd = CreateWindowExW(
@@ -360,17 +388,28 @@ mod tests {
             .unwrap();
             let mut tray = Tray::default();
             let status = Status::Quick { paused: None };
-            assert_eq!(tray.update(hwnd, status), None);
+            assert_eq!(tray.update(hwnd, status, MicState::Ready), None);
             assert!(ADDED.get());
             PENDING.set(Some(Action::StopRecording));
             let status = Status::Quick {
                 paused: Some(false),
             };
-            assert_eq!(tray.update(hwnd, status), None, "stale event");
+            assert_eq!(
+                tray.update(hwnd, status, MicState::Retrying),
+                None,
+                "stale event"
+            );
+            assert!(MIC_WARNING.get().is_some());
             PENDING.set(Some(Action::StopRecording));
-            assert_eq!(tray.update(hwnd, status), Some(Action::StopRecording));
+            assert_eq!(
+                tray.update(hwnd, status, MicState::Silent),
+                Some(Action::StopRecording)
+            );
+            assert_eq!(tray.update(hwnd, status, MicState::Restored), None);
+            assert!(MIC_WARNING.get().is_none());
             assert!(ADDED.get());
             drop(tray);
+            assert!(MIC_WARNING.get().is_none());
             assert!(!ADDED.get());
             assert!(STATUS.get().is_none());
             DestroyWindow(hwnd).unwrap();

@@ -225,6 +225,7 @@ impl Studio {
                     tr("Echo reduction uses only sound from your selected desktop audio device."),
                 );
             }
+            microphone_log(ui);
             ui.separator();
         }
         let mut choice = None;
@@ -735,7 +736,10 @@ impl Studio {
         let program = &self.engine.program;
         let ready = self.engine.can_start() && program.scene != crate::scene::Scene::Ending;
         let audible = (program.channels[0].audible(), program.channels[1].audible());
-        let sound = if program.scene.is_card() {
+        let mic = program.mic_state();
+        let sound = if mic.waiting() {
+            tr("Wait for the microphone or choose Off to continue without it.")
+        } else if program.scene.is_card() {
             tr(program.card_sound())
         } else {
             match audible {
@@ -770,13 +774,16 @@ impl Studio {
             }
         }
         ui.colored_label(
-            if !program.scene.is_card() && audible == (false, false) {
+            if mic.waiting() || (!program.scene.is_card() && audible == (false, false)) {
                 colors(ui).gold
             } else {
                 colors(ui).soft
             },
             sound,
         );
+        if mic == crate::audio::MicState::Silent {
+            ui.colored_label(colors(ui).gold, tr(mic.message().unwrap()));
+        }
         if count > 0 {
             note(
                 ui,

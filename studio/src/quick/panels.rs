@@ -220,6 +220,7 @@ impl Quick {
                     ),
                 );
             }
+            microphone_log(ui);
         }
         let devices = if i == 0 {
             &self.devices.speakers

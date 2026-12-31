@@ -270,8 +270,12 @@ fn record(req: Request, rx: &Receiver<Message>, elapsed: &AtomicU64) -> Result<O
     let mut tick = 0u64;
     let mut camera_tick = 0;
     let mut warning = None;
-    p.flush_audio();
-    let mut clock = Instant::now();
+    let mut mic_gap = false;
+    // Device state can change during hardware detection or encoder setup.
+    if p.mic_state().waiting() {
+        return Err(audio::NOT_READY.into());
+    }
+    let mut clock = p.start_clock(fps);
     let mut paused = false;
     loop {
         let due = clock + Duration::from_secs_f64(tick as f64 / fps as f64);
@@ -284,9 +288,12 @@ fn record(req: Request, rx: &Receiver<Message>, elapsed: &AtomicU64) -> Result<O
             Ok(Message::Stop { discard: true }) => return Ok(None),
             Ok(Message::Stop { discard: false }) | Err(RecvTimeoutError::Disconnected) => break,
             Ok(Message::Pause(stop)) => {
-                p.flush_audio();
                 paused = stop;
-                clock = Instant::now() - Duration::from_secs_f64(tick as f64 / fps as f64);
+                if paused {
+                    p.flush_audio();
+                } else {
+                    clock = p.start_clock(fps) - Duration::from_secs_f64(tick as f64 / fps as f64);
+                }
                 continue;
             }
             Err(RecvTimeoutError::Timeout) if paused => continue,
@@ -302,6 +309,7 @@ fn record(req: Request, rx: &Receiver<Message>, elapsed: &AtomicU64) -> Result<O
             break;
         };
         let count = ((behind + 1) * u64::from(RATE) / fps) as usize;
+        mic_gap |= p.channels[1].take_mic_gap();
         let pcm = match sound.mix(p, count) {
             Ok(pcm) => pcm,
             Err(e) => {
@@ -353,9 +361,11 @@ fn record(req: Request, rx: &Receiver<Message>, elapsed: &AtomicU64) -> Result<O
         return Err(warning.unwrap_or_else(|| "Stopped before the first frame arrived.".into()));
     }
     let mut warnings = warning.into_iter().collect::<Vec<_>>();
-    if p.channels
-        .iter()
-        .any(|c| c.source.as_ref().is_some_and(audio::Feed::lost))
+    if mic_gap {
+        warnings.push(audio::GAP_WARNING.into());
+    }
+    if p.channels[0].source.as_ref().is_some_and(audio::Feed::lost)
+        || (!mic_gap && p.channels[1].source.as_ref().is_some_and(audio::Feed::lost))
     {
         warnings.push("An audio device disconnected while recording.".into())
     }
@@ -691,6 +701,55 @@ mod tests {
         assert!(rec.join().unwrap().is_none());
         assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
         assert_eq!(std::fs::read(path).unwrap(), b"preserve");
+    }
+
+    #[test]
+    fn quick_record_mic_dropped_during_setup_leaves_no_partial_take() {
+        let root = tempfile::tempdir().unwrap();
+        let mut req = request(root.path(), [false, true], false);
+        let voice = Feed::microphone();
+        voice.test_period(1);
+        voice.test_period(1);
+        req.program.channels[1].source = Some(voice.clone());
+        assert!(!req.program.mic_state().waiting());
+        voice.test_disconnect();
+        let (_, rx) = mpsc::channel();
+        assert!(matches!(record(req, &rx, &AtomicU64::new(0)), Err(e) if e == audio::NOT_READY));
+        assert_eq!(root.path().read_dir().unwrap().count(), 0);
+    }
+
+    #[test]
+    fn quick_record_mic_is_present_from_the_first_frames_in_both_tracks() {
+        let root = tempfile::tempdir().unwrap();
+        let mut req = request(root.path(), [true, true], false);
+        let voice = Feed::microphone();
+        let speaker = req.program.channels[0].source.clone().unwrap();
+        req.program.channels[1].source = Some(voice.clone());
+        voice.test_period(1);
+        voice.test_period(1);
+        let rec = Recorder::start(req);
+        let start = Instant::now();
+        while rec.milliseconds() < 550 {
+            voice.test_period(1);
+            speaker.test_period(0);
+            assert!(!rec.finished() && start.elapsed() < Duration::from_secs(10));
+            thread::sleep(Duration::from_millis(10));
+        }
+        let saved = rec.join().unwrap().unwrap();
+        assert!(saved.warning.is_none(), "{:?}", saved.warning);
+        let mixed = crate::rehearsal::samples(&saved.path);
+        let raw = crate::rehearsal::samples(&saved.path.with_extension("mic.wav"));
+        assert!(mixed.len().abs_diff(raw.len()) < 2048);
+        for data in [mixed, raw] {
+            let active = data[..9600]
+                .iter()
+                .filter(|pair| pair[1].unsigned_abs() > 1000)
+                .count();
+            assert!(
+                active > 2400,
+                "no early microphone in first 200 ms ({active} frames)"
+            );
+        }
     }
 
     #[test]
