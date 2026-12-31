@@ -18,7 +18,7 @@ pub fn extension_is(path: &Path, exts: &[&str]) -> bool {
         .is_some_and(|s| exts.iter().any(|e| s.eq_ignore_ascii_case(e)))
 }
 
-pub use recordbyme::storage::{local_path, read_small};
+pub use res_producer::storage::{local_path, read_small};
 
 /// Timing data saved next to legacy recording audio, in recording-clock
 /// milliseconds. Quick Record already writes both channels on the video clock.

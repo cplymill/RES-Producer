@@ -138,7 +138,12 @@ impl Catalog {
                 bad.push(i + 1);
                 continue;
             };
-            let k = key(original);
+            // Existing personal lexicons use the earlier Avatar v1 filenames
+            // in their template keys. Leave the user's translations intact.
+            let mut k = key(original);
+            if k.contains(".rbm.png") {
+                k = k.replace(".rbm.png", crate::avatar_sheet::SUFFIX);
+            }
             let value = value.trim();
             if !self.keys.contains(&k) || (!value.is_empty() && !valid_text(value, 256)) {
                 bad.push(i + 1);
@@ -299,6 +304,18 @@ mod tests {
         assert_eq!(c.translate(0, "Change folder…"), "Change folder…");
         assert_eq!(c.translate(10, "Save"), "Spara");
         assert_eq!(c.translate(10, "SAVING"), "SAVING");
+    }
+
+    #[test]
+    fn earlier_avatar_lexicons_still_apply_without_rewriting_the_user_file() {
+        let mut c = Catalog::new();
+        let old = "[en]\nSave a shareable .RBM.PNG file. = Share artwork\nDrop a PNG, JPEG or .rbm.png here. =\n";
+        assert_eq!(c.apply(old), 1);
+        assert!(c.warning.is_none());
+        assert_eq!(
+            c.translate(0, "Save a shareable .res.png file."),
+            "Share artwork"
+        );
     }
 
     #[test]

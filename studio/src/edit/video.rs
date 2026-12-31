@@ -357,7 +357,7 @@ mod tests {
     #[test]
     #[ignore = "requires seven-second video and audio fixtures used for marker_matrix"]
     fn video_seek_matrix() {
-        let dir = PathBuf::from(std::env::var_os("RBM_AUDIO_MARKERS").unwrap());
+        let dir = PathBuf::from(std::env::var_os("RES_PRODUCER_AUDIO_MARKERS").unwrap());
         let mut tested = 0;
         let mut failures = vec![];
         for file in std::fs::read_dir(dir).unwrap().flatten() {
@@ -388,7 +388,7 @@ mod tests {
     #[test]
     #[ignore = "requires the 1.5 second format compatibility fixtures"]
     fn video_matrix() {
-        let dir = PathBuf::from(std::env::var_os("RBM_FORMAT_FIXTURES").unwrap());
+        let dir = PathBuf::from(std::env::var_os("RES_PRODUCER_FORMAT_FIXTURES").unwrap());
         for file in std::fs::read_dir(dir).unwrap().flatten() {
             let path = file.path();
             if !extension_is(&path, crate::edit::media::VIDEO) {
@@ -418,7 +418,7 @@ mod tests {
                 let ms = i as f64 * 1000. / info.fps;
                 assert!(video.frame(ms).unwrap() == all[i], "{path:?} seek to {i}");
             }
-            if let Some(dir) = std::env::var_os("RBM_REFERENCE_FRAMES")
+            if let Some(dir) = std::env::var_os("RES_PRODUCER_REFERENCE_FRAMES")
                 && !extension_is(&path, &["gif"])
             {
                 let reference = std::fs::read(

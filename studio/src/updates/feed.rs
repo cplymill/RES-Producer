@@ -1,6 +1,6 @@
 //! Public release metadata is data, never an executable path or command.
 //! Construct asset URLs from the trusted repository and a parsed version.
-use recordbyme::{
+use res_producer::{
     bundle::{VERSION, checksum},
     http,
 };
@@ -39,17 +39,11 @@ fn parse_release(value: &Value, running: &Version, previews: bool) -> Option<Rel
     {
         return None;
     }
-    // Prefer the new package. During the transition some releases use the old name.
-    let assets = value["assets"].as_array()?;
-    let (name, asset) = ["RESProducer", "RecordByMe"]
-        .into_iter()
-        .find_map(|brand| {
-            let name = format!("{brand}-{version}-windows-x64.exe");
-            let asset = assets
-                .iter()
-                .find(|a| a["name"] == name && a["state"] == "uploaded")?;
-            Some((name, asset))
-        })?;
+    let name = format!("RESProducer-{version}-windows-x64.exe");
+    let asset = value["assets"]
+        .as_array()?
+        .iter()
+        .find(|a| a["name"] == name && a["state"] == "uploaded")?;
     let size = asset["size"].as_u64()?;
     let sha = asset["digest"].as_str()?.strip_prefix("sha256:")?;
     if sha.len() != 64
@@ -222,24 +216,22 @@ mod tests {
     use super::*;
     use serde_json::json;
     fn release(version: &str, preview: bool) -> Value {
-        let name = format!("RecordByMe-{version}-windows-x64.exe");
+        let name = format!("RESProducer-{version}-windows-x64.exe");
         json!({"tag_name":format!("v{version}"),"draft":false,"prerelease":preview,
             "assets":[{"name":name,"state":"uploaded","size":12,"digest":format!("sha256:{}","a".repeat(64)),
             "browser_download_url":format!("{PAGE}/download/v{version}/{name}")}]})
     }
 
     #[test]
-    fn prefers_res_producer_but_accepts_earlier_release_names() {
+    fn only_accepts_the_res_producer_installer_on_our_release_page() {
         let mut item = release("9.0.0", false);
         let current = Version::parse("2.0.0").unwrap();
-        assert!(
-            parse_release(&item, &current, false)
-                .unwrap()
-                .name
-                .starts_with("RecordByMe-")
-        );
         let mut new = item["assets"][0].clone();
-        new["name"] = json!("RESProducer-9.0.0-windows-x64.exe");
+        item["assets"][0]["name"] = json!("Other-9.0.0-windows-x64.exe");
+        item["assets"][0]["browser_download_url"] = json!(format!(
+            "{PAGE}/download/v9.0.0/Other-9.0.0-windows-x64.exe"
+        ));
+        assert!(parse_release(&item, &current, false).is_none());
         // Exercise the canonical download URL independently of the parser.
         new["browser_download_url"] = json!(
             "https://github.com/cplymill/RES-Producer/releases/download/v9.0.0/RESProducer-9.0.0-windows-x64.exe"

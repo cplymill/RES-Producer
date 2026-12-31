@@ -19,7 +19,7 @@ fn wallpapers_dir() -> PathBuf {
         .unwrap_or_default();
     #[cfg(any(test, feature = "screenshots", debug_assertions))]
     if !folder.is_dir() {
-        return recordbyme::workspace_root().join("studio/assets/wallpapers");
+        return res_producer::workspace_root().join("studio/assets/wallpapers");
     }
     folder
 }
@@ -34,7 +34,7 @@ pub fn backgrounds() -> Vec<String> {
     names.sort_by_key(|path| {
         let file = path.rsplit('/').next().unwrap_or("");
         (
-            recordbyme::wallpapers::COLLECTION
+            res_producer::wallpapers::COLLECTION
                 .iter()
                 .position(|(_, current)| *current == file)
                 .unwrap_or(usize::MAX),
@@ -49,7 +49,7 @@ pub(super) fn background_path(name: &str) -> Result<PathBuf> {
         if file.is_empty() || file.contains(['/', '\\', ':']) || file.starts_with('.') {
             return Err("Invalid built-in wallpaper.".into());
         }
-        return Ok(wallpapers_dir().join(recordbyme::wallpapers::filename(file)));
+        return Ok(wallpapers_dir().join(res_producer::wallpapers::filename(file)));
     }
     local_path(name, Path::new(""))
 }
@@ -283,7 +283,7 @@ mod tests {
     use super::*;
     #[test]
     fn previous_wallpapers_resolve_to_decodable_stills_and_a_silent_loop() -> Result<()> {
-        for &(old, new) in recordbyme::wallpapers::COLLECTION {
+        for &(old, new) in res_producer::wallpapers::COLLECTION {
             let reference = format!("/wallpapers/{old}");
             let path = background_path(&reference)?;
             assert_eq!(path, wallpapers_dir().join(new));

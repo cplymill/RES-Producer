@@ -2,9 +2,9 @@
 
 [Record a window](#record-a-screen-or-window) · [Find your recordings](#find-or-change-the-recordings-folder) · [Go live](studio.md#stream-to-youtube-or-twitch) · [Use the teleprompter](#read-from-the-built-in-teleprompter) · [Edit](#edit-a-take) · [Export](#save-reopen-and-share)
 
-This guide covers **RES Producer 2.x for Windows x64**. Download the [Windows installer from RES Producer releases](https://github.com/cplymill/RES-Producer/releases). One installer adds three shortcuts under **Start → RES Producer**.
+This guide covers **RES Producer 2.x for Windows x64**. [Download the unsigned Preview 17 installer](https://github.com/cplymill/RES-Producer/releases/download/v2.0.0-preview.17/RESProducer-2.0.0-preview.17-windows-x64.exe) (53.0 MB). One installer adds three shortcuts under **Start → RES Producer**.
 
-**Check your version in Settings → About and updates.** The Windows download is Preview 13. This guide also marks features added in the [Preview 14 and 15 source builds](../studio/README.md#build).
+**Check your version in Settings → About and updates.** See the [Preview 17 release notes and checksums](https://github.com/cplymill/RES-Producer/releases/tag/v2.0.0-preview.17). You can [upgrade directly](#install-or-upgrade-res-producer) from any earlier Windows 2.x preview.
 
 | What you want to do | Open | What to expect |
 | --- | --- | --- |
@@ -19,16 +19,20 @@ This guide covers **RES Producer 2.x for Windows x64**. Download the [Windows in
 3. Select **Record**, make a short test, then select **Stop rec**. Choose **Recordings** at the bottom right and play the MP4 to check picture and sound.
 4. To edit the last take, stop all outputs and choose **Edit last take** or press **Ctrl+E**.
 
-**Streaming and recording are separate controls.** To save a copy while streaming, start **Record** and confirm the **REC** indicator. Then choose **Go live** and confirm your [YouTube or Twitch destinations](studio.md#stream-to-youtube-or-twitch). In Preview 15, you can instead select **Record a local copy** in the **Go live** window. At the end of your show, [choose an outro](studio.md#finish-a-stream) and decide whether to keep recording.
+**Streaming and recording are separate controls.** To save a copy while streaming, start **Record** and confirm the **REC** indicator. Then choose **Go live** and confirm your [YouTube or Twitch destinations](studio.md#stream-to-youtube-or-twitch). Starting with Preview 15, you can also select **Record a local copy** in the **Go live** window. At the end of your show, [choose an outro](studio.md#finish-a-stream) and decide whether to keep recording.
 
 ## Install or upgrade RES Producer
 
 Close Studio, Quick Record and Video Editor before installing an update. The installer puts the app in `%LOCALAPPDATA%\Programs\RES Producer` and refreshes the Start menu shortcuts and any existing desktop shortcut.
 
+**Upgrading to Preview 16 or later?** Run the installer over your existing preview and select **Upgrade**. You can skip intermediate versions. Setup installs `RESProducer.exe`, updates the Windows app entry and reconnects `.resproj` files that already opened in RES Producer. Your recordings and projects stay in place. Setup keeps your chosen recordings folder if it’s available and copies saved settings and avatars without overwriting newer copies.
+
+If you pinned an older version to the taskbar and the pin stops working, unpin it and pin **RES Producer** from Start. Update any personal scripts or custom shortcuts to use `%LOCALAPPDATA%\Programs\RES Producer\RESProducer.exe`.
+
 - If you have **Preview 7 or earlier**, run the latest RES Producer installer once to restore update checks.
 - **Preview 8** users can select **Settings → About and updates → Include preview releases**, then **Check for updates**.
 - **Preview 9 and later** check for updates automatically by default. See [Get updates](#get-updates) to review the settings.
-- **Upgrading from the 1.x desktop app?** You can keep it installed. The [archived 1.6.0 release](https://github.com/cplymill/RES-Producer/releases/tag/v1.6.0) and [original 1.x manual](https://github.com/cplymill/RES-Producer/blob/81a96258def6ffb3d8fb5edc42bec0f9a783ee8e/docs/using-record-by-me.md) cover that earlier version.
+- **Upgrading from the 1.x desktop app?** You can keep it installed. The [archived 1.6.0 release](https://github.com/cplymill/RES-Producer/releases/tag/v1.6.0) remains available for that version.
 
 In **Settings**, use **Language → Edit lexicon** to [rename controls or add a language](lexicon.md). To see your changes, save the text file, choose **Check file** and restart all app windows.
 
@@ -173,6 +177,23 @@ Read the release notes, choose **Remind me later** for a three-hour delay, or se
 Keep the recording, webcam, audio and session files together. If a saved project asks for the missing video, select the original screen recording in its new folder. The editor reconnects matching recording files and keeps your camera placement and timing. Save a new project to remember the new paths.
 
 For a missing soundtrack or voice-over, select an affected audio clip and choose **Relink audio file**. Select the original audio in its new location. This updates all cuts that use the same file. Press **Ctrl+Z** to undo. If the original camera video is missing, use **Choose camera video** in the camera controls.
+
+## Check microphone interruptions
+
+**Preview 17 and later** check for fresh microphone audio in Studio and Quick Record. In Quick Record, if the microphone is still starting after the countdown, the toolbar waits up to eight seconds. You can cancel while it waits. If it times out, check the device and try again or choose **Mic → Off** to record without it.
+
+| Message | What to do |
+| --- | --- |
+| **Checking microphone…** | Wait for audio to arrive. You do not have to talk. |
+| **Mic lost · Retrying…** or **No microphone data** | The device reported an error or stopped delivering audio for at least 400 ms. Check the connection. RES Producer retries the same input without switching to another microphone. |
+| **Mic input is silent** or **Mic signal is silent** | Five seconds of digital silence arrived. Check the physical mute switch, input selection and mixer routing. A working input in a quiet room can also be silent. This warning lets you continue. |
+| **Microphone reconnected** | Check the meter as you speak. Listen to the affected part of your take before exporting it. |
+
+During a dropout the picture and other audio keep their timing. The microphone track has silence where samples were missing. After saving, a warning flags a detected interruption even if the microphone came back. Muting, setting the microphone level to zero or showing a scene that excludes your voice suppresses the live warning.
+
+In the microphone panel, choose **Show microphone log** once a log is available. The local files `%LOCALAPPDATA%\RES Producer\Native\Microphone.log` and `Microphone.previous.log` hold up to 128 KiB each. They contain UTC times, microphone status and timing counters. They contain no sound, transcripts, device names, recording filenames or stream keys.
+
+Look for `waiting_for_samples`, `callback_timeout`, `device_error` and `recovered` around the time of the problem. `xruns` counts driver buffer interruptions. `cleanup_drops` counts missed processing blocks. `padded_frames` and `skipped_frames` show how the mixer maintained timing. These counters alone do not prove that speech was lost.
 
 ## If a recording sounds wrong
 

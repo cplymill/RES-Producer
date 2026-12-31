@@ -68,12 +68,12 @@ pub(crate) fn render_clip(
 ) {
     let audio = !pcm.is_empty();
     let mut stream =
-        recordbyme::stream::Stream::new(crate::encoder::Codec::Cpu, q, audio.then_some(128))
+        res_producer::stream::Stream::new(crate::encoder::Codec::Cpu, q, audio.then_some(128))
             .unwrap();
     let tmp = tempfile::NamedTempFile::new_in(video.parent().unwrap())
         .expect("writable rehearsal directory");
     let mut writer =
-        recordbyme::mp4::Writer::export(tmp.as_file().try_clone().unwrap(), q, audio, frames)
+        res_producer::mp4::Writer::export(tmp.as_file().try_clone().unwrap(), q, audio, frames)
             .unwrap();
     let mut nv12 = vec![];
     for i in 0..frames {

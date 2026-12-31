@@ -1,11 +1,15 @@
 [package]
-name = "recordbyme"
-version = "2.0.0-preview.15"
+name = "res-producer"
+version = "2.0.0-preview.17"
 edition = "2024"
 repository = "https://github.com/cplymill/RES-Producer"
 license = "AGPL-3.0-only"
 publish = false
-default-run = "recordbyme"
+default-run = "RESProducer"
+
+[[bin]]
+name = "RESProducer"
+path = "src/main.rs"
 
 [features]
 screenshots = ["eframe/__screenshot"]

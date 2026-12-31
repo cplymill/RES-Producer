@@ -23,7 +23,7 @@ macro_rules! record {
 
 record!(Project {
     version: u32 = 2,
-    #[serde(alias = "recordByMePreview", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     res_producer_preview: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
     project_id: Option<String> = None,

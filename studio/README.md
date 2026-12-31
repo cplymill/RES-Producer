@@ -2,7 +2,7 @@
 
 **Record. Edit. Stream.** RES Producer is a complete Rust rewrite of the Windows application and installer. Preview 15 adds [custom stream endings](../docs/studio.md#finish-a-stream) and an option to record a local copy when you go live. Projects use the .resproj format introduced in Preview 14. See [the rewrite and compatibility notes](../docs/rust-migration.md) for the runtime dependencies and [the license](../LICENSE.md) for historical notices.
 
-The Cargo workspace builds **recordbyme.exe**, the **setup** program and the **package** build tool. Studio, Quick Record, the project library and the video editor run in the same executable. The installer contains the application, assets, licenses and an uninstaller.
+The Cargo workspace builds **RESProducer.exe**, the **setup** program and the **package** build tool. Studio, Quick Record, the project library and the video editor run in the same executable. The installer contains the application, assets, licenses and an uninstaller.
 
 [RES Producer user guide](../docs/using-res-producer.md) · [Teleprompter](../docs/using-res-producer.md#read-from-the-built-in-teleprompter) · [Studio](../docs/studio.md) · [Avatar v1](../docs/avatar-v1.md) · [Edit the lexicon](../docs/lexicon.md) · [Artwork](assets/ARTWORK.md) · [Source map and compatibility](../docs/rust-migration.md)
 
@@ -20,17 +20,17 @@ cargo test --release --locked --offline
 cargo run --release --locked --offline --bin package -- windows
 ```
 
-The last command writes `release/native-<version>/RESProducer-<version>-windows-x64.exe`. Run that one file to install. Setup shows the per-user application folder and a separate [recordings folder](../docs/using-res-producer.md#find-or-change-the-recordings-folder). Preview 10 upgrades earlier native installations to `%LOCALAPPDATA%\Programs\RES Producer` and refreshes Start menu and existing desktop shortcuts. The checkbox adds a desktop shortcut if one is missing.
+The last command writes `release/native-<version>/RESProducer-<version>-windows-x64.exe`. Run that one file to install. Setup shows the per-user application folder and a separate [recordings folder](../docs/using-res-producer.md#find-or-change-the-recordings-folder). Preview 17 installs `%LOCALAPPDATA%\Programs\RES Producer\RESProducer.exe` and refreshes Start menu and existing desktop shortcuts. It upgrades native Previews 1–16 directly and preserves the user’s chosen recordings folder. The checkbox adds a desktop shortcut if one is missing.
 
 The first build needs an internet connection or a populated Cargo cache. After `cargo fetch`, the Windows build, standard tests and package verification work offline. The project uses Windows Media Foundation. If you have a Windows N edition, see [Microsoft’s Media Feature Pack instructions](https://support.microsoft.com/en-us/windows/experience/platform-variants/media-feature-pack-for-windows-n).
 
 **Development.** Use the debug profile to load assets from the checkout. A standalone release executable expects its installed neighbors.
 
 ```powershell
-cargo run --locked --bin recordbyme -- --studio
-cargo run --locked --bin recordbyme -- --quick
-cargo run --locked --bin recordbyme -- --edit
-cargo run --locked --bin recordbyme -- --edit "C:\Videos\Demo.resproj"
+cargo run --locked --bin RESProducer -- --studio
+cargo run --locked --bin RESProducer -- --quick
+cargo run --locked --bin RESProducer -- --edit
+cargo run --locked --bin RESProducer -- --edit "C:\Videos\Demo.resproj"
 ```
 
 **Source distribution.** To make a separate, buildable developer archive, run `cargo run --release --locked --offline --bin package -- source`. It writes `release/native-source/RESProducer-<version>-source.zip`. It includes Rust code, locked dependency versions, UI text, media assets, notices and documentation. It excludes downloaded programs, tooling caches and local state.
@@ -39,7 +39,9 @@ cargo run --locked --bin recordbyme -- --edit "C:\Videos\Demo.resproj"
 
 Packaging runs the new installer's `--verify` mode before replacing an existing build. In a temporary directory it creates an installation under the previous name, upgrades it to `RES Producer`, checks shortcut retargeting and removal, then repeats the upgrade at the new location and checks cleanup. The installed app encodes and opens a temporary video, checks the speech engine, loads a background, renders the included cursor styles, saves and reloads a project and produces sample MP4, caption and GIF exports. The check leaves the real installation, Start menu, desktop, registry and capture devices alone. It does not exercise uninstaller self-deletion.
 
-To repeat this on a local installer, set `$installer` to its full path, then run the following.
+For a full upgrade test, set `RES_PRODUCER_UPGRADE_FIXTURES` to a folder with one subfolder per earlier native installation. Each subfolder should contain a copy of the installed program files and their original installation receipt. Set `RES_PRODUCER_INSTALLER` to the new installer’s absolute path. Run `cargo test --release --locked --offline --bin setup install::tests::upgrade_from_installed_previews -- --ignored --exact --nocapture`. The test copies verified product files into temporary folders and checks migration, shortcuts and removal without running earlier binaries.
+
+To repeat the installer’s own verification, set `$installer` to its full path, then run the following.
 
 ```powershell
 & $installer --verify | Out-Null
@@ -54,10 +56,13 @@ The local build is unsigned. The package's file hashes detect corruption. They d
 
 The default release suite uses temporary media, egui input events, Windows ML, two local RTMP receivers and locally generated test certificates. It checks recording and streaming together, audio routing, timeline drags, layered video imports, frame and audio timing across cuts, voice-over, export, project compatibility, interrupted recording recovery, credential-free UI behavior and setup routines. The source archive includes small compatibility samples in `studio/tests/data/`. The tests use no external media commands.
 
-Run an individual opt-in test with `cargo test --release --locked --offline --bin recordbyme TEST_NAME -- --ignored --nocapture`. Read its requirements before running it.
+Run an individual opt-in test with `cargo test --release --locked --offline --bin RESProducer TEST_NAME -- --ignored --nocapture`. Read its requirements before running it.
+
+The default microphone tests use synthetic inputs. They check delayed startup, silent packets, automatic recovery, a simulated 350 ms game stall, audio and video timing on two local receivers, and the voice and game channels in the saved MP4. Quick Record also checks its separate microphone WAV. No physical microphone or external streaming account is required.
 
 | Test | What it uses |
 | --- | --- |
+| `hardware_mic_recovery_during_dual_stream_and_recording` | A 1080p60 hardware H.264 encoder, two loopback receivers and synthetic audio. Verifies recovery in the same MP4 after an input disconnect. |
 | `captures_its_own_window_and_stops_on_close` | A blank test window on an interactive Windows desktop |
 | `blank_window_through_quick_record_pause_project_edit_and_export` | A blank test window on an interactive desktop, temporary screen-only capture, pause, resume, project round trip, MP4, captions and GIF |
 | `preview_outline_is_temporary_excluded_and_nonactivating` | Temporary off-screen windows and Windows capture exclusion |
@@ -77,23 +82,23 @@ Run an individual opt-in test with `cargo test --release --locked --offline --bi
 | `public_ingest_handshakes_without_keys_or_media` | TLS and RTMP handshakes with both services. Stops before publication, authentication or media transfer. |
 | `hardware_dual_stream_and_recording` | An H.264 GPU encoder, two encrypted loopback receivers and a simultaneous 1080p60 MP4. Checks matching packets, keyframes, clip sound and mute. |
 | `downloaded_model_loads_in_rust` | Downloads and verifies the Small model in temporary storage, then runs local transcription on silence. |
-| `local_speech_recognition`, `edited_voice_over_reaches_timed_subtitles`, `speech_window_boundaries` and `multiple_utterances_across_windows` | Set `RBM_SPEECH_FIXTURES` to a folder containing the public speech test file `jfk.wav` and `ggml-small.bin`. Override the model filename with `RBM_TEST_MODEL`. |
-| `import_matrix`, `audio_matrix` and `video_matrix` | Set `RBM_FORMAT_FIXTURES` to the 1.5-second compatibility set. The video check can compare with independent 24 fps RGBA frames under `RBM_REFERENCE_FRAMES`. Use the presentation timeline, including any delay before the first picture. |
-| `marker_matrix` and `video_seek_matrix` | Set `RBM_AUDIO_MARKERS` to seven-second timing fixtures and their stereo 48 kHz signed 16-bit PCM references. Include videos as well as audio files. Each file needs a matching `<filename>.pcm` aligned to the presentation timeline. |
+| `local_speech_recognition`, `edited_voice_over_reaches_timed_subtitles`, `speech_window_boundaries` and `multiple_utterances_across_windows` | Set `RES_PRODUCER_SPEECH_FIXTURES` to a folder containing the public speech test file `jfk.wav` and `ggml-small.bin`. Override the model filename with `RES_PRODUCER_TEST_MODEL`. |
+| `import_matrix`, `audio_matrix` and `video_matrix` | Set `RES_PRODUCER_FORMAT_FIXTURES` to the 1.5-second compatibility set. The video check can compare with independent 24 fps RGBA frames under `RES_PRODUCER_REFERENCE_FRAMES`. Use the presentation timeline, including any delay before the first picture. |
+| `marker_matrix` and `video_seek_matrix` | Set `RES_PRODUCER_AUDIO_MARKERS` to seven-second timing fixtures and their stereo 48 kHz signed 16-bit PCM references. Include videos as well as audio files. Each file needs a matching `<filename>.pcm` aligned to the presentation timeline. |
 | `google_font_can_be_loaded_offline_after_import` | A font download into a temporary cache, followed by offline loading |
 
-For the library tests, use `--lib` in place of `--bin recordbyme`. Run hardware tests separately with `--test-threads=1` to avoid competing encoder sessions.
+For the library tests, use `--lib` in place of `--bin RESProducer`. Run hardware tests separately with `--test-threads=1` to avoid competing encoder sessions.
 
 | Library check | What it covers |
 | --- | --- |
 | `installed_encoders`, `hardware_h264` and `encoder_sizes` | Installed transforms, 1080p60 keyframes and driver limits at different frame sizes. The size report lists modes the driver rejected. |
-| `hardware_decode` | Direct3D surfaces and decoded pictures. Point `RBM_FORMAT_FIXTURES` at the 36-frame compatibility clips, including `mpeg.mp4` with H.264. |
+| `hardware_decode` | Direct3D surfaces and decoded pictures. Point `RES_PRODUCER_FORMAT_FIXTURES` at the 36-frame compatibility clips, including `mpeg.mp4` with H.264. |
 | `compressed_codecs` and `windows_codecs` | Diagnostic reports on the compressed tracks and installed decoders for those same files |
-| `hardware_fast_start_and_live_recordings` and `software_color_and_motion` | Hardware MP4 recordings, CPU export presets and a moving color check. Set `RBM_MP4_OUT` to an empty directory to retain the test files. |
+| `hardware_fast_start_and_live_recordings` and `software_color_and_motion` | Hardware MP4 recordings, CPU export presets and a moving color check. Set `RES_PRODUCER_MP4_OUT` to an empty directory to retain the test files. |
 
 The optional `screenshots` feature supplies synthetic preview states and disables access to stored keys. Set `EFRAME_SCREENSHOT_TO` to a PNG path for a self-closing UI check. Use `STUDIO_VIEW=avatar` or `creator` for the avatar gallery or the four-expression editor. Use `live-face`, `features`, `fit-live`, `fit-portrait`, `background` and `backdrop` for the camera-free avatar demo, positioning and background screens. Set `STUDIO_COMPACT=1` for the minimum window or `STUDIO_SIZE=1160x755` for a specific Studio size. The production packager rejects binaries with this feature.
 
-The [English creator guide](../docs/RES-Producer-Avatar-Guide.pdf) is included in Studio. Keep its Miso attachment synchronized with the example when changing the format. The built-in avatars are drawn in Rust from `src/art/`. The export and import tests round-trip the full library. To regenerate the [Miso sample](../docs/media/Miso.rbm.png) in the workspace scratch directory, run `cargo test --release --locked --offline --bin recordbyme -- avatar_sheet::tests::export_documentation_avatar --ignored`.
+The [English creator guide](../docs/RES-Producer-Avatar-Guide.pdf) is included in Studio. Keep its Miso attachment synchronized with the example when changing the format. The built-in avatars are drawn in Rust from `src/art/`. The export and import tests round-trip the full library. To regenerate the [Miso sample](../docs/media/Miso.rbm.png) in the workspace scratch directory, run `cargo test --release --locked --offline --bin RESProducer -- avatar_sheet::tests::export_documentation_avatar --ignored`.
 
 ## Runtime boundaries
 

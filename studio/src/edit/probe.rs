@@ -465,7 +465,7 @@ mod tests {
     #[ignore = "requires the 1.5 second format compatibility fixtures"]
     fn import_matrix() {
         let root = std::path::PathBuf::from(
-            std::env::var_os("RBM_FORMAT_FIXTURES").expect("fixture folder"),
+            std::env::var_os("RES_PRODUCER_FORMAT_FIXTURES").expect("fixture folder"),
         );
         let mut failures = vec![];
         let files = fs::read_dir(&root)

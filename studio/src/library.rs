@@ -15,13 +15,13 @@ pub fn local() -> Option<PathBuf> {
     if cfg!(any(test, feature = "screenshots")) {
         return None;
     }
-    recordbyme::storage::local()
+    res_producer::storage::local()
 }
 pub fn legacy() -> Option<PathBuf> {
     if cfg!(any(test, feature = "screenshots")) {
         return None;
     }
-    recordbyme::storage::legacy()
+    res_producer::storage::legacy()
 }
 pub fn load<T: serde::de::DeserializeOwned + Default>(file: &str) -> T {
     local()
@@ -49,7 +49,7 @@ pub fn recordings() -> Result<PathBuf, String> {
             .map_err(|e| e.to_string())?
             .with_file_name("test-recordings"));
     }
-    let mut output = recordbyme::recordings::Folder::current()?;
+    let mut output = res_producer::recordings::Folder::current()?;
     if let Err(error) = output.apply() {
         // A blocked default (for example, a file with the same name)
         // should not strand users outside Settings or reuse an old folder.
@@ -65,7 +65,7 @@ pub fn choose_folder() -> Result<Option<PathBuf>, String> {
     if cfg!(any(test, feature = "screenshots")) {
         return Ok(None);
     }
-    let mut output = recordbyme::recordings::Folder::current()?;
+    let mut output = res_producer::recordings::Folder::current()?;
     if !output.choose()? {
         return Ok(None);
     }
@@ -119,7 +119,7 @@ impl Recent {
         store("recent.json", &data)
     }
     pub fn list(dir: &Path) -> Vec<PathBuf> {
-        Self::read().entries(recordbyme::recordings::library_roots(dir))
+        Self::read().entries(res_producer::recordings::library_roots(dir))
     }
     fn entries(self, roots: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
         let mut saved = self.paths;
@@ -235,7 +235,7 @@ mod tests {
     fn earlier_recordings_and_projects_are_listed_without_moving_media() {
         let temp = tempfile::tempdir().unwrap();
         let new = temp.path().join("RES Producer");
-        let old = temp.path().join("Record By Me");
+        let old = temp.path().join(res_producer::legacy::NAME);
         fs::create_dir(&new).unwrap();
         fs::create_dir_all(old.join("Projects")).unwrap();
         let clip = old.join("Studio.mp4");

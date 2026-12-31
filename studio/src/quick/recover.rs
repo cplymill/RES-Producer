@@ -115,7 +115,7 @@ fn cursor(take: &Take, duration: f64) -> Vec<CursorPoint> {
 }
 
 pub fn recover(root: &Path, dir: &Path, progress: &Progress) -> Result<Saved> {
-    let source = recordbyme::recordings::library_roots(root)
+    let source = res_producer::recordings::library_roots(root)
         .find(|folder| dir.parent() == Some(folder.as_path()))
         .ok_or("This interrupted recording is no longer available.")?;
     let take = Take::open(&source, dir).map_err(|e| e.to_string())?;

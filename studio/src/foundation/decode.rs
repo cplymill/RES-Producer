@@ -166,7 +166,8 @@ mod tests {
     #[ignore = "requires a Direct3D video decoder and 1.5 second fixtures"]
     fn hardware_decode() {
         use windows::core::Interface;
-        let dir = std::path::PathBuf::from(std::env::var_os("RBM_FORMAT_FIXTURES").unwrap());
+        let dir =
+            std::path::PathBuf::from(std::env::var_os("RES_PRODUCER_FORMAT_FIXTURES").unwrap());
         let mut h264_surfaces = 0;
         for name in [
             "mpeg.mp4",
@@ -220,7 +221,8 @@ mod tests {
     #[test]
     #[ignore = "examines compressed samples in the local format fixtures"]
     fn compressed_codecs() {
-        let path = std::path::PathBuf::from(std::env::var_os("RBM_FORMAT_FIXTURES").unwrap());
+        let path =
+            std::path::PathBuf::from(std::env::var_os("RES_PRODUCER_FORMAT_FIXTURES").unwrap());
         for e in std::fs::read_dir(path).unwrap().flatten() {
             let p = e.path();
             let result = (|| -> Result<_> {
@@ -265,7 +267,8 @@ mod tests {
     #[test]
     #[ignore = "reads synthetic format fixtures, reporting installed Windows codecs"]
     fn windows_codecs() {
-        let path = std::path::PathBuf::from(std::env::var_os("RBM_FORMAT_FIXTURES").unwrap());
+        let path =
+            std::path::PathBuf::from(std::env::var_os("RES_PRODUCER_FORMAT_FIXTURES").unwrap());
         for e in std::fs::read_dir(path).unwrap().flatten() {
             let p = e.path();
             let mut log = String::new();

@@ -1,10 +1,10 @@
 //! File associations for the current Windows user. Never edit Explorer's UserChoice.
-use recordbyme::bundle::APP;
+use res_producer::bundle::APP;
 use std::{
     ffi::{OsStr, OsString},
     io,
     os::windows::ffi::{OsStrExt, OsStringExt},
-    path::Path,
+    path::{Path, PathBuf},
 };
 use windows::{
     Win32::{
@@ -18,7 +18,7 @@ use windows::{
 const TYPE: &str = "RESProducer.Project";
 const EXT: &str = ".resproj";
 
-fn value(root: HKEY, key: &str, name: &str) -> io::Result<Option<OsString>> {
+pub(super) fn value(root: HKEY, key: &str, name: &str) -> io::Result<Option<OsString>> {
     let mut data = vec![0u16; 32_768];
     let mut bytes = (data.len() * 2) as u32;
     // SAFETY: the output buffer is aligned for UTF-16 and sized in bytes.
@@ -58,7 +58,20 @@ fn set(key: &str, name: &str, value: &OsStr) -> io::Result<()> {
     .map_err(io::Error::other)
 }
 
-fn update(base: &str, app: &Path, install: bool, unclaimed: bool) -> io::Result<()> {
+fn edit_command(app: &Path) -> OsString {
+    let mut launch = OsString::from("\"");
+    launch.push(app);
+    launch.push("\" --edit \"%1\"");
+    launch
+}
+
+fn update(
+    base: &str,
+    app: &Path,
+    previous: &[PathBuf],
+    install: bool,
+    unclaimed: bool,
+) -> io::Result<()> {
     let class = format!(r"{base}\{TYPE}");
     let ext = format!(r"{base}\{EXT}");
     let open_with = format!(r"{ext}\OpenWithProgids");
@@ -67,11 +80,13 @@ fn update(base: &str, app: &Path, install: bool, unclaimed: bool) -> io::Result<
     let mut quoted = OsString::from("\"");
     quoted.push(app);
     quoted.push("\"");
-    let mut launch = quoted.clone();
-    launch.push(" --edit \"%1\"");
+    let launch = edit_command(app);
     quoted.push(",0");
     let current = value(HKEY_CURRENT_USER, &command, "")?;
-    if current.as_ref().is_some_and(|v| *v != launch) || (!install && current.is_none()) {
+    if current.as_ref().is_some_and(|v| {
+        *v != launch && !(install && previous.iter().any(|prior| *v == edit_command(prior)))
+    }) || (!install && current.is_none())
+    {
         return Ok(());
     }
     let values = [
@@ -114,9 +129,15 @@ fn update(base: &str, app: &Path, install: bool, unclaimed: bool) -> io::Result<
     Ok(())
 }
 
-pub(super) fn register(root: &Path, install: bool) -> io::Result<()> {
+pub(super) fn register(root: &Path, previous: &[PathBuf], install: bool) -> io::Result<()> {
     let unclaimed = install && matches!(value(HKEY_CLASSES_ROOT, EXT, ""), Ok(None));
-    update(r"Software\Classes", &root.join(APP), install, unclaimed)?;
+    update(
+        r"Software\Classes",
+        &root.join(APP),
+        previous,
+        install,
+        unclaimed,
+    )?;
     // SAFETY: shell association changes take no item pointers.
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
     Ok(())
@@ -135,7 +156,7 @@ mod tests {
         let command = format!(r"{base}\{TYPE}\shell\open\command");
         let app = Path::new(r"C:\Example Folder\Vídeo\Program.exe");
         // Exercise a unique test namespace outside the real file associations.
-        update(&base, app, true, true).unwrap();
+        update(&base, app, &[], true, true).unwrap();
         let get = |key: &str| value(HKEY_CURRENT_USER, key, "").unwrap();
         assert_eq!(get(&ext).unwrap(), TYPE);
         assert_eq!(
@@ -143,14 +164,22 @@ mod tests {
             r#""C:\Example Folder\Vídeo\Program.exe" --edit "%1""#
         );
         set(&ext, "", OsStr::new("Other.Application")).unwrap();
-        update(&base, app, true, false).unwrap();
+        let new = app.with_file_name(APP);
+        update(&base, &new, &[], true, false).unwrap();
+        assert_eq!(get(&command).unwrap(), edit_command(app));
+        update(&base, &new, &[app.to_owned()], true, false).unwrap();
+        assert_eq!(get(&command).unwrap(), edit_command(&new));
+        assert_eq!(
+            get(&format!(r"{base}\{TYPE}\DefaultIcon")).unwrap(),
+            r#""C:\Example Folder\Vídeo\RESProducer.exe",0"#
+        );
         assert_eq!(get(&ext).unwrap(), "Other.Application");
-        update(&base, Path::new(r"C:\Another.exe"), false, false).unwrap();
+        update(&base, Path::new(r"C:\Another.exe"), &[], false, false).unwrap();
         assert!(get(&command).is_some());
-        update(&base, app, false, false).unwrap();
+        update(&base, &new, &[], false, false).unwrap();
         assert!(get(&command).is_none());
         assert_eq!(get(&ext).unwrap(), "Other.Application");
-        update(&base, app, false, false).unwrap();
+        update(&base, &new, &[], false, false).unwrap();
         for key in [&ext, &base] {
             // SAFETY: only the two remaining test keys under our unique prefix.
             unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, &HSTRING::from(key)) }

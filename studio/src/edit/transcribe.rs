@@ -23,7 +23,7 @@ fn download(directory: &Path, progress: &Progress) -> Result<PathBuf> {
         check_download(&path, progress)?;
         return Ok(path);
     }
-    recordbyme::http::verified(
+    res_producer::http::verified(
         "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
         &path,
         SMALL_SHA256,
@@ -54,7 +54,7 @@ fn check_download(path: &Path, progress: &Progress) -> Result<()> {
     ensure_real(path.parent().ok_or("Missing cache folder.")?)?;
     ensure_real(path)?;
     if !path.is_file()
-        || recordbyme::bundle::checksum(path).map_err(|e| e.to_string())? != SMALL_SHA256
+        || res_producer::bundle::checksum(path).map_err(|e| e.to_string())? != SMALL_SHA256
     {
         return Err("The file at the download location has changed and will be left alone.".into());
     }

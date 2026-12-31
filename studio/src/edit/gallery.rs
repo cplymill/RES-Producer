@@ -240,7 +240,7 @@ impl Gallery {
                 || (!item.custom
                     && current.strip_prefix("/wallpapers/").is_some_and(|file| {
                         name.strip_prefix("/wallpapers/")
-                            == Some(recordbyme::wallpapers::filename(file))
+                            == Some(res_producer::wallpapers::filename(file))
                     }))
             {
                 ui.painter().rect_stroke(

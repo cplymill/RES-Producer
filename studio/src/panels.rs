@@ -365,6 +365,7 @@ impl Studio {
                 18.,
             );
             let t = &mut self.engine.program.channels[i];
+            let was_silent = t.gain == 0.;
             ui.scope_builder(
                 UiBuilder::new().max_rect(slider).id_salt(("gain", i)),
                 |ui| {
@@ -392,6 +393,9 @@ impl Studio {
                     .on_hover_text(format!("{name} · {} · 0–150%", tr("Volume")));
                 },
             );
+            if was_silent != (t.gain == 0.) {
+                t.flush();
+            }
             if action {
                 self.toggle_audio(i);
             }

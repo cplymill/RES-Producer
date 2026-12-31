@@ -2,6 +2,7 @@
 //! files, a small JSON inventory, and a fixed-size footer. Extraction only
 //! accepts known product files into a fresh empty directory. SHA-256 detects
 //! damaged downloads. Publisher authenticity requires Authenticode signing.
+use crate::legacy;
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -14,12 +15,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const APP: &str = "recordbyme.exe";
+pub const APP: &str = "RESProducer.exe";
 pub const REMOVE: &str = "Uninstall.exe";
-pub const RECEIPT: &str = "RecordByMe.files.json";
+pub const RECEIPT: &str = "RESProducer.files.json";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const BASE: &str = "RES Producer";
-pub const LEGACY_BASE: &str = "Record By Me Native";
 // Only a previously installed preview 1 can own these files. Never allow a
 // new archive to reintroduce tools retired since then.
 pub const PREVIEW_1: &[&str] = &[
@@ -37,8 +37,11 @@ pub const PREVIEW_1: &[&str] = &[
     "vcruntime140_1.dll",
     "vcomp140.dll",
 ];
-pub const REQUIRED: &[&str] = &[APP, REMOVE, "LICENSE.md", "Third-party notices.txt"];
-const MAGIC: &[u8; 8] = b"RBMEXE01";
+const fn required(app: &str) -> [&str; 4] {
+    [app, REMOVE, "LICENSE.md", "Third-party notices.txt"]
+}
+pub const REQUIRED: &[&str] = &required(APP);
+const MAGIC: &[u8; 8] = b"RESEXE01";
 const FOOTER: u64 = 8 + 8 + 32 + 8;
 const MAX_MANIFEST: u64 = 1024 * 1024;
 const MAX_TOTAL: u64 = 600 * 1024 * 1024;
@@ -75,10 +78,10 @@ fn asset_name(s: &str) -> bool {
             && stem.as_bytes()[3].is_ascii_digit()))
 }
 pub fn allowed(name: &str) -> bool {
-    allowed_for(name, &[])
+    allowed_for(name, REQUIRED, &[])
 }
-fn allowed_for(name: &str, runtime: &[&str]) -> bool {
-    if REQUIRED.contains(&name) || runtime.contains(&name) {
+fn allowed_for(name: &str, files: &[&str], runtime: &[&str]) -> bool {
+    if files.contains(&name) || runtime.contains(&name) {
         return true;
     }
     let mut parts = name.split('/');
@@ -107,16 +110,16 @@ fn allowed_for(name: &str, runtime: &[&str]) -> bool {
 }
 impl Inventory {
     pub fn validate(&self) -> io::Result<u64> {
-        self.validate_for(&[])
+        self.validate_for(REQUIRED, &[])
     }
-    fn validate_for(&self, runtime: &[&str]) -> io::Result<u64> {
+    fn validate_for(&self, files: &[&str], runtime: &[&str]) -> io::Result<u64> {
         if self.version.is_empty() || self.version.len() > 64 || self.files.len() > 4096 {
             return Err(invalid("Invalid product inventory."));
         }
         let mut seen = BTreeSet::new();
         let mut total = 0u64;
         for f in &self.files {
-            if !allowed_for(&f.name, runtime)
+            if !allowed_for(&f.name, files, runtime)
                 || !seen.insert(f.name.to_ascii_lowercase())
                 || f.size == 0
                 || f.size > MAX_TOTAL - total
@@ -127,7 +130,7 @@ impl Inventory {
             }
             total += f.size;
         }
-        if REQUIRED
+        if files
             .iter()
             .chain(runtime)
             .any(|name| !seen.contains(&name.to_ascii_lowercase()))
@@ -136,14 +139,73 @@ impl Inventory {
         }
         Ok(total)
     }
+    // Accept an older filename only on disk, never in a new distribution.
+    // Two receipts are ambiguous. Never pick one and remove the other's files.
+    pub fn receipt_at(root: &Path) -> io::Result<Option<&'static str>> {
+        use std::os::windows::fs::MetadataExt;
+        use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        match fs::symlink_metadata(root) {
+            Ok(m) if m.is_dir() && m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0 => {}
+            Ok(_) => return Err(invalid("Expected a regular installation folder.")),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        }
+        let mut found = None;
+        for name in [RECEIPT, legacy::RECEIPT] {
+            match fs::symlink_metadata(root.join(name)) {
+                Ok(m)
+                    if found.is_none()
+                        && m.is_file()
+                        && m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0 =>
+                {
+                    found = Some(name)
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+                _ => {
+                    return Err(invalid(
+                        "Unexpected or conflicting installation inventories.",
+                    ));
+                }
+            }
+        }
+        Ok(found)
+    }
+    pub fn receipt(&self) -> &'static str {
+        if self.files.iter().any(|e| e.name == legacy::APP) {
+            legacy::RECEIPT
+        } else {
+            RECEIPT
+        }
+    }
     pub fn installed(root: &Path) -> io::Result<Self> {
-        let file = File::open(root.join(RECEIPT))?;
-        if file.metadata()?.len() > MAX_MANIFEST {
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+        use windows::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT,
+        };
+        let receipt = Self::receipt_at(root)?
+            .ok_or_else(|| invalid("No RES Producer installation inventory found."))?;
+        let file = File::options()
+            .read(true)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+            .open(root.join(receipt))?;
+        let meta = file.metadata()?;
+        if !meta.is_file()
+            || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0
+            || meta.len() > MAX_MANIFEST
+        {
             return Err(invalid("Invalid installation inventory."));
         }
         let listed: Self = serde_json::from_reader(BufReader::new(file.take(MAX_MANIFEST)))?;
-        if listed.version == "2.0.0-preview.1" {
-            listed.validate_for(PREVIEW_1)?;
+        if receipt == legacy::RECEIPT {
+            let preview = listed
+                .version
+                .strip_prefix("2.0.0-preview.")
+                .and_then(|v| v.parse::<u8>().ok())
+                .filter(|n| (1..=15).contains(n) && listed.version == format!("2.0.0-preview.{n}"))
+                .ok_or_else(|| invalid("Unrecognized earlier installation."))?;
+            let runtime = if preview == 1 { PREVIEW_1 } else { &[] };
+            listed.validate_for(&required(legacy::APP), runtime)?;
         } else {
             listed.validate()?;
         }
@@ -327,7 +389,8 @@ mod tests {
     #[test]
     fn only_known_files_in_the_application_tree_are_accepted() {
         for name in [
-            "../recordbyme.exe",
+            "../RESProducer.exe",
+            legacy::APP,
             "resources/wallpapers/../../../other.jpg",
             "resources/cursors/custom/con.svg",
             "resources/cursors/custom/card.svg:note",
@@ -348,7 +411,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let mut old = Inventory {
             version: "2.0.0-preview.1".into(),
-            files: REQUIRED
+            files: required(legacy::APP)
                 .iter()
                 .chain(PREVIEW_1)
                 .map(|s| Entry {
@@ -359,12 +422,27 @@ mod tests {
                 .collect(),
         };
         let save = |inv: &Inventory| {
-            fs::write(root.path().join(RECEIPT), serde_json::to_vec(inv).unwrap()).unwrap()
+            fs::write(
+                root.path().join(legacy::RECEIPT),
+                serde_json::to_vec(inv).unwrap(),
+            )
+            .unwrap()
         };
         save(&old);
         assert!(Inventory::installed(root.path()).is_ok());
         assert!(old.validate().is_err());
         old.version = VERSION.to_string();
+        save(&old);
+        assert!(Inventory::installed(root.path()).is_err());
+        old.version = "2.0.0-preview.15".into();
+        old.files.retain(|e| !PREVIEW_1.contains(&e.name.as_str()));
+        save(&old);
+        assert!(Inventory::installed(root.path()).is_ok());
+        assert!(old.validate().is_err());
+        fs::write(root.path().join(RECEIPT), b"unrelated").unwrap();
+        assert!(Inventory::installed(root.path()).is_err());
+        fs::remove_file(root.path().join(RECEIPT)).unwrap();
+        old.files[0].name = APP.into();
         save(&old);
         assert!(Inventory::installed(root.path()).is_err());
         for name in PREVIEW_1 {

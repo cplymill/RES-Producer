@@ -1,6 +1,6 @@
 //! Build a minimal standalone Cargo workspace. Copy only the native sources
 //! and the data they use. No working tree, caches, account state or toolchains.
-use recordbyme::bundle::VERSION;
+use res_producer::bundle::VERSION;
 use std::{
     env, fs, io,
     os::windows::fs::MetadataExt,
@@ -127,7 +127,7 @@ fn stage(root: &Path, dest: &Path) -> io::Result<usize> {
         fs::copy(input, path)?;
         count += 1;
     }
-    for &(_, name) in recordbyme::wallpapers::COLLECTION {
+    for &(_, name) in res_producer::wallpapers::COLLECTION {
         let file = format!("studio/assets/wallpapers/{name}");
         let path = dest.join(&file);
         fs::create_dir_all(path.parent().unwrap())?;
@@ -155,6 +155,7 @@ fn stage(root: &Path, dest: &Path) -> io::Result<usize> {
             "![Studio with Orbit over a sample display](docs/media/native-studio.png)\n\n",
             "- [Build and test](studio/README.md)\n",
             "- [RES Producer user guide](docs/using-res-producer.md)\n",
+            "- [Check microphone interruptions](docs/using-res-producer.md#check-microphone-interruptions)\n",
             "- [Read a script](docs/using-res-producer.md#read-from-the-built-in-teleprompter)\n",
             "- [Stream to YouTube and Twitch](docs/studio.md)\n",
             "- [Create and share avatars](docs/avatar-v1.md)\n",
@@ -162,7 +163,7 @@ fn stage(root: &Path, dest: &Path) -> io::Result<usize> {
             "- [Edit the interface lexicon](docs/lexicon.md)\n",
             "- [Artwork and compatibility](studio/assets/ARTWORK.md)\n",
             "- [License and attribution](LICENSE.md)\n\n",
-            "See LICENSE.md for historical attribution. Modified December 26, 2026. ",
+            "See LICENSE.md for historical attribution. Modified December 29, 2026. ",
             "Distributed under AGPL-3.0-only, without warranty.\n",
         ),
     )?;
@@ -220,7 +221,7 @@ mod tests {
             2
         );
         let dest = base.join("snapshot");
-        let root = recordbyme::workspace_root();
+        let root = res_producer::workspace_root();
         if env::var_os("CARGO_MANIFEST_DIR").is_some() {
             // Cargo runs unit tests with the package directory as their cwd.
             assert_eq!(root.join("studio"), env::current_dir().unwrap());
@@ -252,6 +253,11 @@ mod tests {
             "docs/media/native-avatar-background.png",
             "docs/RES-Producer-Avatar-Guide.pdf",
             "studio/src/main.rs",
+            "studio/src/audio/watch.rs",
+            "studio/src/audio/watch/tests.rs",
+            "studio/src/audio/diagnostic.rs",
+            "studio/src/legacy.rs",
+            "studio/src/storage/profile.rs",
             "studio/src/edit/mod.rs",
             "studio/src/bin/setup.rs",
             "studio/src/bin/package.rs",

@@ -27,7 +27,7 @@ pub struct Document {
     pub warnings: Vec<String>,
 }
 
-pub use recordbyme::storage::{read_json, save_bytes};
+pub use res_producer::storage::{read_json, save_bytes};
 
 fn legacy_fields(v: &mut Value) -> Result<()> {
     let supported = match v["version"].as_u64() {
@@ -42,6 +42,15 @@ fn legacy_fields(v: &mut Value) -> Result<()> {
         || !v["editor"].is_object()
     {
         return Err("Choose a supported RES Producer project with a video path. Layered projects need a video layer list.".into());
+    }
+    // Keep the original duplicate-field check when normalizing older thumbnails.
+    if let Some(fields) = v.as_object_mut()
+        && let Some(preview) = fields.remove(res_producer::legacy::PREVIEW)
+    {
+        if fields.contains_key("resProducerPreview") {
+            return Err("This project contains two preview images.".into());
+        }
+        fields.insert("resProducerPreview".into(), preview);
     }
     // Early desktop projects identified narration and detached microphones
     // by the generated file name. Respect explicit roles in newer projects.

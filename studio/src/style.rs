@@ -117,6 +117,16 @@ pub fn heading(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("heading".into()))
 }
 
+pub fn microphone_log(ui: &mut Ui) {
+    if let Some(file) = crate::audio::log_path()
+        && file.is_file()
+        && ui.link(tr("Show microphone log")).clicked()
+        && crate::library::reveal(&file).is_err()
+    {
+        ui.label(file.display().to_string());
+    }
+}
+
 pub fn mic_cleanup(ui: &mut Ui, options: &mut crate::audio::Cleanup) -> bool {
     let old = *options;
     ui.horizontal_wrapped(|ui| {

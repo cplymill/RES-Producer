@@ -3,7 +3,7 @@
 mod install;
 use eframe::egui::*;
 use install::{Paths, Progress};
-use recordbyme::{
+use res_producer::{
     bundle::{APP, REMOVE, VERSION},
     recordings::Folder,
 };
@@ -54,6 +54,9 @@ impl Setup {
                 install::uninstall(&paths, &progress)
             } else {
                 let mut message = install::install(&paths, desktop, &progress)?;
+                if let Err(e) = res_producer::storage::import_previous() {
+                    message.push_str(&format!("\nYour previous settings are safe. RES Producer will retry importing them at launch. {e}"));
+                }
                 // The verified installation has committed. Opening Setup,
                 // cancelling or failing an upgrade must not change preferences.
                 if let Some(folder) = recordings {
@@ -215,7 +218,7 @@ impl eframe::App for Setup {
                     let intro = if self.removing {
                         "This removes the application and its shortcuts. Your recordings, projects and preferences will stay on this PC."
                     } else if self.migrating {
-                        "Setup will move the app to the folder below and update its shortcuts."
+                        "Setup will update the app and its shortcuts. Your projects and recordings will stay in place."
                     } else {
                         "Install Studio, Quick Record and Video Editor for your Windows account."
                     };
@@ -271,7 +274,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         && if cfg!(feature = "screenshots") {
             env::var_os("SETUP_UPGRADE").is_some()
         } else {
-            install::previous_install(&paths.root)?.is_some()
+            install::is_upgrade(&paths.root)?
         };
     let recordings = if removing {
         None

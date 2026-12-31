@@ -297,6 +297,8 @@ impl Studio {
         )
         .on_hover_text(if enabled {
             format!("{label}  ·  Ctrl+R")
+        } else if self.engine.program.mic_state().waiting() {
+            tr("Wait for the microphone or choose Off to continue without it.").to_owned()
         } else {
             tr("Choose a scene to record").to_owned()
         })
@@ -465,7 +467,35 @@ impl Studio {
             pos2(expand.left() - 3., y - 9.),
             pos2(expand.left() - 3., y + 9.),
         );
-        let inner = Rect::from_min_max(r.min + vec2(2., 42.), r.max - vec2(2., 2.));
+        let mut inner = Rect::from_min_max(r.min + vec2(2., 42.), r.max - vec2(2., 2.));
+        let mic = self.engine.program.mic_state();
+        if let Some(message) = mic.message() {
+            // Draw outside the rendered program, including in focus mode.
+            let banner = area(inner.left() + 6., inner.top(), inner.width() - 12., 32.);
+            let ink = if mic.warning() { c.gold } else { c.mint };
+            paint(ui, banner, 6, c.field, ink);
+            text(
+                ui,
+                banner.left_center() + vec2(18., 0.),
+                Align2::CENTER_CENTER,
+                if mic.warning() {
+                    icon::WARNING
+                } else {
+                    icon::MICROPHONE
+                },
+                17.,
+                ink,
+            );
+            title_in(
+                ui,
+                banner.shrink2(vec2(34., 0.)),
+                Align2::LEFT_CENTER,
+                tr(message),
+                14.,
+                ink,
+            );
+            inner.min.y += 38.;
+        }
         ui.painter()
             .rect_filled(inner, 12, Color32::from_rgb(4, 8, 15));
         if let Some(tex) = self.texture.as_ref() {

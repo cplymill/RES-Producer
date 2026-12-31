@@ -180,7 +180,7 @@ impl Source {
 pub struct Screen(Option<CaptureControl<Frames, ()>>);
 
 impl Screen {
-    #[cfg(feature = "screenshots")]
+    #[cfg(any(test, feature = "screenshots"))]
     pub fn sample() -> Self {
         Self(None)
     }
@@ -215,7 +215,7 @@ impl Screen {
     pub fn ended(&self) -> bool {
         self.0
             .as_ref()
-            .map_or(!cfg!(feature = "screenshots"), |control| {
+            .map_or(!cfg!(any(test, feature = "screenshots")), |control| {
                 control.is_finished()
             })
     }

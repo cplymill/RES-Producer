@@ -1,5 +1,7 @@
 //! WASAPI microphones and render-device loopback in one 48 kHz stereo mix.
 mod cleanup;
+mod diagnostic;
+mod watch;
 use crate::input::RATE;
 use cleanup::Microphone;
 pub use cleanup::{Cleanup, Reference};
@@ -7,35 +9,74 @@ use cpal::{
     Device, FromSample, SampleFormat, SizedSample, Stream,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
+pub(crate) use diagnostic::path as log_path;
+pub const GAP_WARNING: &str =
+    "Microphone audio was interrupted. Check the recording and microphone log.";
+pub const NOT_READY: &str = "Recording did not start. Check your microphone or choose Mic → Off.";
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex},
     time::Instant,
 };
+pub use watch::{Capture, MicState, connect};
 
 type Stereo = [f32; 2];
 const MAX_FRAMES: usize = RATE as usize / 5;
+// The encoder can catch up after a frame-time spike. This is capacity, not
+// playback delay. Mix trims the queue to the current tick plus a short margin.
+const CAPTURE_FRAMES: usize = RATE as usize / 2;
 
 #[derive(Default)]
 struct Buffer {
     frames: VecDeque<Stereo>,
     meter: Option<(Instant, f32)>,
     lost: bool,
+    cleared: Option<Instant>,
+    generation: u64,
+    mic: Option<watch::Health>,
 }
 
 #[derive(Default, Clone)]
-pub struct Feed(Arc<Mutex<Buffer>>);
+pub struct Feed(Arc<Mutex<Buffer>>, u64);
 
 impl Feed {
-    fn capture(&self, samples: &[Stereo]) {
+    #[cfg(test)]
+    pub(crate) fn test_period(&self, side: usize) {
+        // One 10 ms test pulse. Put each source on a separate side so the
+        // saved mix can prove that only the missing input fell silent.
+        let mut frames = [[0.; 2]; 480];
+        for (i, frame) in frames.iter_mut().enumerate() {
+            frame[side] = if i % 48 < 24 { 0.25 } else { -0.25 };
+        }
+        self.capture(&frames, Instant::now());
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_disconnect(&self) {
+        self.device_error(cpal::ErrorKind::StreamInvalidated.into());
+    }
+
+    fn capture(&self, samples: &[Stereo], captured: Instant) {
+        if samples.is_empty() {
+            return;
+        }
+        let samples = &samples[samples.len().saturating_sub(CAPTURE_FRAMES)..];
         let peak = samples
             .iter()
             .flatten()
             .fold(0f32, |peak, s| peak.max(s.abs()));
         let mut b = self.0.lock().unwrap();
-        b.frames.extend(samples.iter().copied());
-        let n = b.frames.len().saturating_sub(MAX_FRAMES);
+        // A disconnected stream or a queued cleanup block must never put
+        // old sound back after a device change, mute, pause or scene cut.
+        if self.1 != b.generation || b.lost || b.cleared.is_some_and(|t| captured <= t) {
+            return;
+        }
+        if let Some(health) = &mut b.mic {
+            health.packet(captured, samples.len(), peak);
+        }
+        let n = (b.frames.len() + samples.len()).saturating_sub(CAPTURE_FRAMES);
         b.frames.drain(..n);
+        b.frames.extend(samples.iter().copied());
         let now = Instant::now();
         let decay = b.meter.map_or(0., |(at, v)| {
             v * (-5. * now.duration_since(at).as_secs_f32()).exp()
@@ -51,16 +92,37 @@ impl Feed {
         self.0.lock().unwrap().lost
     }
     pub fn clear(&self) {
-        self.0.lock().unwrap().frames.clear();
+        let mut b = self.0.lock().unwrap();
+        b.frames.clear();
+        b.cleared = Some(Instant::now());
+        if let Some(mic) = &mut b.mic {
+            mic.unreported_gap = false;
+        }
     }
     fn device_error(&self, error: cpal::Error) {
-        if !matches!(
-            error.kind(),
-            cpal::ErrorKind::Xrun
-                | cpal::ErrorKind::RealtimeDenied
-                | cpal::ErrorKind::DeviceChanged
-        ) {
-            self.0.lock().unwrap().lost = true;
+        let mut b = self.0.lock().unwrap();
+        if self.1 != b.generation {
+            return;
+        }
+        match error.kind() {
+            cpal::ErrorKind::Xrun => {
+                if let Some(mic) = &mut b.mic {
+                    mic.stats.xruns += 1;
+                }
+            }
+            cpal::ErrorKind::RealtimeDenied => {
+                if let Some(mic) = &mut b.mic {
+                    mic.stats.priority_unavailable = true;
+                }
+            }
+            cpal::ErrorKind::DeviceChanged if b.mic.is_none() => {}
+            _ => b.lost = true,
+        }
+    }
+    fn failed(&self) {
+        let mut b = self.0.lock().unwrap();
+        if self.1 == b.generation {
+            b.lost = true;
         }
     }
     fn begin_listening(&self) {
@@ -207,15 +269,31 @@ pub fn mix(channels: &[Channel], count: usize, silent: bool) -> Vec<u8> {
             continue;
         };
         let mut b = feed.0.lock().unwrap();
-        if silent || channel.muted || b.lost || channel.gain == 0. {
+        if silent || channel.muted || channel.gain == 0. {
             b.frames.clear();
             continue;
         }
-        let remove = b.frames.len().saturating_sub(count + RATE as usize / 25);
+        if b.lost {
+            b.frames.clear();
+            if let Some(mic) = &mut b.mic {
+                mic.stats.padded += count as u64;
+            }
+            continue;
+        }
+        let margin = b
+            .mic
+            .as_ref()
+            .map_or(0, watch::Health::period_frames)
+            .max(RATE as usize / 25);
+        let remove = b.frames.len().saturating_sub(count + margin);
         b.frames.drain(..remove);
         // Insert silence for a missing device period instead of stretching a
         // recording or playing old samples from before a mute.
         let offset = count.saturating_sub(b.frames.len());
+        if let Some(mic) = &mut b.mic {
+            mic.stats.padded += offset as u64;
+            mic.stats.skipped += remove as u64;
+        }
         for dst in &mut samples[offset..] {
             let [l, r] = b.frames.pop_front().unwrap();
             dst[0] += l * channel.gain;
@@ -278,6 +356,17 @@ pub fn open(
     input: Input,
     reference: Option<Reference>,
 ) -> Result<(Stream, Feed), &'static str> {
+    let feed = Feed::default();
+    let stream = open_into(device, input, reference, &feed)?;
+    Ok((stream, feed))
+}
+
+fn open_into(
+    device: &Device,
+    input: Input,
+    reference: Option<Reference>,
+    feed: &Feed,
+) -> Result<Stream, &'static str> {
     let config = if matches!(input, Input::System) {
         device.default_output_config()
     } else {
@@ -287,24 +376,33 @@ pub fn open(
     if config.channels() == 0 || config.sample_rate() == 0 {
         return Err("The device reported an invalid audio format.");
     }
-    let feed = Feed::default();
+    {
+        let mut b = feed.0.lock().unwrap();
+        if b.generation != feed.1 {
+            return Err("Microphone selection changed.");
+        }
+        b.frames.reserve(CAPTURE_FRAMES);
+    }
     let (mic, tap) = match input {
         Input::System => (None, reference),
-        Input::Mic(options) => (Microphone::start(&feed, options, reference)?, None),
+        Input::Mic(options) => (Microphone::start(feed, options, reference)?, None),
     };
     // CPAL uses WASAPI loopback when an input stream is opened on a render device.
     let stream = match config.sample_format() {
-        SampleFormat::F32 => build::<f32>(device, config.config(), &feed, mic, tap),
-        SampleFormat::I16 => build::<i16>(device, config.config(), &feed, mic, tap),
-        SampleFormat::I32 => build::<i32>(device, config.config(), &feed, mic, tap),
-        SampleFormat::I24 => build::<cpal::I24>(device, config.config(), &feed, mic, tap),
+        SampleFormat::F32 => build::<f32>(device, config.config(), feed, mic, tap),
+        SampleFormat::I16 => build::<i16>(device, config.config(), feed, mic, tap),
+        SampleFormat::I32 => build::<i32>(device, config.config(), feed, mic, tap),
+        SampleFormat::I24 => build::<cpal::I24>(device, config.config(), feed, mic, tap),
         _ => return Err("Unsupported audio format. Try 48 kHz stereo in Windows Sound."),
     }
     .map_err(|_| "Cannot capture this device. Check Windows Sound and microphone access.")?;
+    if feed.0.lock().unwrap().generation != feed.1 {
+        return Err("Microphone selection changed.");
+    }
     stream
         .play()
         .map_err(|_| "This audio device could not start.")?;
-    Ok((stream, feed))
+    Ok(stream)
 }
 
 fn build<T: SizedSample>(
@@ -321,10 +419,16 @@ where
     let mut rate = Resampler::new(config.sample_rate);
     let source = feed.clone();
     let errors = feed.clone();
-    let mut output = Vec::new();
+    let mut output = Vec::with_capacity(MAX_FRAMES);
+    let mut scheduled = false;
     device.build_input_stream(
         config,
         move |data: &[T], _| {
+            let captured = Instant::now();
+            if !scheduled {
+                watch::schedule_audio(&source);
+                scheduled = true;
+            }
             output.clear();
             for frame in data.chunks_exact(channels) {
                 let at = |i: usize| frame[i].to_sample::<f32>();
@@ -353,8 +457,8 @@ where
                 rate.push([l, r], &mut output);
             }
             if let Some(cleaner) = &mut mic {
-                if !cleaner.push(&output) {
-                    source.0.lock().unwrap().lost = true;
+                if !cleaner.push(&output, captured) {
+                    source.failed();
                 }
             } else {
                 if let Some(reference) = &reference {
@@ -363,7 +467,7 @@ where
                         tap.push(sample);
                     }
                 }
-                source.capture(&output);
+                source.capture(&output, captured);
             }
         },
         move |error| errors.device_error(error),

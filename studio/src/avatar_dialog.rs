@@ -89,7 +89,7 @@ impl AvatarOptions {
             note(ui, tr("Choose a PNG or JPEG up to 4096 × 4096 and 16 MB."));
             note(
                 ui,
-                tr("An .rbm.png avatar must be a 1024 × 1024 PNG with four 512 × 512 poses."),
+                tr("An .res.png avatar must be a 1024 × 1024 PNG with four 512 × 512 poses."),
             );
             let (grid, _) = ui.allocate_exact_size(vec2(ui.available_width(), 78.), Sense::hover());
             for (i, label) in [
@@ -117,7 +117,7 @@ impl AvatarOptions {
             note(ui, tr("Live face shows your real eyes and mouth."));
             ui.separator();
             ui.strong(format!("{}  →  {}", tr("Use as template"), tr("Save as…")));
-            note(ui, tr("Save a shareable .rbm.png file."));
+            note(ui, tr("Save a shareable .res.png file."));
             ui.separator();
             guide = ui
                 .add_enabled(
@@ -159,7 +159,7 @@ impl AvatarOptions {
             )
         } else {
             (
-                "Drop a PNG, JPEG or .rbm.png here.",
+                "Drop a PNG, JPEG or .res.png here.",
                 if ui.input(|i| !i.raw.hovered_files.is_empty()) {
                     c.mint
                 } else {
@@ -699,7 +699,7 @@ impl AvatarOptions {
             c.ink,
             can_browse,
         )
-        .on_hover_text(tr("Drop a PNG, JPEG or .rbm.png here."))
+        .on_hover_text(tr("Drop a PNG, JPEG or .res.png here."))
         .clicked();
         if self.editing {
             let selection = self.saved_menu(ui, tool, can_browse);
@@ -725,7 +725,7 @@ impl AvatarOptions {
                 c.ink,
                 valid && can_browse,
             )
-            .on_hover_text(tr("Save a shareable .rbm.png file."))
+            .on_hover_text(tr("Save a shareable .res.png file."))
             .clicked();
             selection?;
             poses?;
@@ -735,7 +735,11 @@ impl AvatarOptions {
                 self.refresh_saved();
                 self.feedback = Some(Ok("Added to My avatars."));
             } else if save && can_browse && !cfg!(any(test, feature = "screenshots")) {
-                let name = format!("{}.rbm.png", avatar_sheet::clean_name(&art.name));
+                let name = format!(
+                    "{}{}",
+                    avatar_sheet::clean_name(&art.name),
+                    avatar_sheet::SUFFIX
+                );
                 if let Some(path) = picker::save(Path::new(&name))? {
                     art.export(&path)?;
                     self.feedback = Some(Ok("Avatar sheet saved."));

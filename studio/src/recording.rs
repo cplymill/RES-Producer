@@ -34,7 +34,7 @@ pub fn record(
             let file =
                 std::fs::File::create_new(&path).map_err(|_| "Cannot open the MP4 writer.")?;
             output = Some(
-                recordbyme::mp4::Writer::live(file, q, Some("RES Producer"))
+                res_producer::mp4::Writer::live(file, q, Some("RES Producer"))
                     .map_err(|_| failure)?,
             );
         }

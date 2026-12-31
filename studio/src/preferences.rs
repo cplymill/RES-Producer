@@ -31,9 +31,7 @@ fn location() -> Option<PathBuf> {
     if cfg!(any(test, feature = "screenshots")) {
         return None;
     }
-    let base = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
-    base.is_absolute()
-        .then(|| base.join("Record By Me/Studio/layout.toml"))
+    Some(res_producer::storage::studio()?.join("layout.toml"))
 }
 
 impl Preferences {

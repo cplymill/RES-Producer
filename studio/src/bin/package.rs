@@ -1,5 +1,5 @@
 //! Compile and verify the Windows distribution on a Rust toolchain.
-use recordbyme::bundle::{self, APP, REMOVE, VERSION};
+use res_producer::bundle::{self, APP, REMOVE, VERSION};
 use runtime::source::input_path;
 use serde_json::Value;
 use std::{
@@ -12,15 +12,29 @@ mod runtime;
 
 type Files = BTreeMap<String, PathBuf>;
 fn compile(root: &Path) -> io::Result<Files> {
+    // Keep the builder's local workspace and cache directories out of
+    // Windows binaries. Cargo appends these flags to the static CRT flags.
+    let mut flags = vec![format!("--remap-path-prefix={}=src", root.display())];
+    for (name, label) in [("CARGO_HOME", "cargo"), ("CARGO_TARGET_DIR", "target")] {
+        if let Some(dir) = env::var_os(name) {
+            let dir = std::path::absolute(dir)?;
+            flags.push(format!("--remap-path-prefix={}={label}", dir.display()));
+        }
+    }
     let out = Command::new(env!("CARGO"))
         .current_dir(root)
+        .arg("--config")
+        .arg(format!(
+            "target.x86_64-pc-windows-msvc.rustflags={}",
+            serde_json::to_string(&flags)?
+        ))
         .args([
             "build",
             "--locked",
             "--offline",
             "--release",
             "--bin",
-            "recordbyme",
+            "RESProducer",
             "--bin",
             "setup",
             "--message-format=json-render-diagnostics",
@@ -43,7 +57,7 @@ fn compile(root: &Path) -> io::Result<Files> {
             continue;
         };
         let key = match event["target"]["name"].as_str() {
-            Some("recordbyme") => APP,
+            Some("RESProducer") => APP,
             Some("setup") => REMOVE,
             _ => continue,
         };
@@ -70,7 +84,7 @@ fn package(root: &Path) -> io::Result<()> {
     let notices = workspace.path().join("Third-party notices.txt");
     runtime::notices::write(root, &notices)?;
     files.insert("Third-party notices.txt".into(), notices);
-    for &(_, file) in recordbyme::wallpapers::COLLECTION {
+    for &(_, file) in res_producer::wallpapers::COLLECTION {
         let source = input_path(root, &format!("studio/assets/wallpapers/{file}"))?;
         files.insert(format!("resources/wallpapers/{file}"), source);
     }
@@ -106,7 +120,7 @@ fn run() -> Result<(), String> {
     // A directly invoked package.exe must never publish into the checkout
     // it was compiled in when its caller is working in another directory.
     let root = match env::var_os("CARGO_MANIFEST_DIR") {
-        Some(_) => recordbyme::workspace_root(),
+        Some(_) => res_producer::workspace_root(),
         None => {
             let mut cwd = env::current_dir().map_err(|e| e.to_string())?;
             if cwd.ends_with("studio") && cwd.join("src/bin/package.rs").is_file() {

@@ -91,6 +91,100 @@ fn update_highlights_the_gear_without_opening_or_resizing_the_toolbar() {
     assert!(!b.app.updates.available());
 }
 
+fn test_session(mic: audio::Feed) -> Live {
+    let mut program = Program::default();
+    program.screen.set(crate::capture::Pixels {
+        width: 320,
+        height: 180,
+        bgra: vec![70; 320 * 180 * 4],
+    });
+    program.channels[1].source = Some(mic);
+    Live {
+        screen: Screen::sample(),
+        _streams: vec![],
+        program,
+        pointer: None,
+        opened: Instant::now(),
+        deadline: Some(Instant::now()),
+    }
+}
+
+#[test]
+fn microphone_wait_can_be_cancelled_and_timeout_never_opens_a_take() {
+    let mut bar = Bar::new();
+    let dir = tempfile::tempdir().unwrap();
+    bar.app.dir = dir.path().into();
+    let waiting = || {
+        let mic = audio::Feed::microphone();
+        mic.test_disconnect();
+        test_session(mic)
+    };
+    bar.app.live = Some(waiting());
+    bar.settle();
+    bar.label("No microphone data. Retrying the selected mic…");
+    assert!(bar.app.live.is_some() && bar.app.recorder.is_none());
+    bar.click(bar.label("Cancel"));
+    assert!(bar.app.live.is_none() && bar.app.recorder.is_none());
+    assert!(!bar.app.notice.contains("Recording did not start"));
+    let mut late = waiting();
+    late.deadline = Some(Instant::now() - Duration::from_secs(9));
+    bar.app.live = Some(late);
+    bar.settle();
+    assert!(bar.app.live.is_none() && bar.app.recorder.is_none());
+    assert!(bar.app.notice.contains("Recording did not start"));
+    assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+}
+
+#[test]
+fn quick_mic_wait_then_disconnect_keeps_the_stop_button_and_reports_the_gap() {
+    let mut bar = Bar::new();
+    let dir = tempfile::tempdir().unwrap();
+    bar.app.dir = dir.path().into();
+    bar.app.settings.hardware = false;
+    let mic = audio::Feed::microphone();
+    bar.app.live = Some(test_session(mic.clone()));
+    bar.frame(vec![]);
+    assert!(bar.app.recorder.is_none());
+    let start = Instant::now();
+    while !bar
+        .app
+        .recorder
+        .as_ref()
+        .is_some_and(|r| r.milliseconds() >= 260)
+    {
+        mic.test_period(1);
+        bar.frame(vec![]);
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            bar.app.notice
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    mic.test_disconnect();
+    bar.settle();
+    bar.label("Mic lost · Retrying…");
+    bar.label("Pause");
+    let until = bar.app.recorder.as_ref().unwrap().milliseconds() + 140;
+    while bar.app.recorder.as_ref().unwrap().milliseconds() < until {
+        bar.frame(vec![]);
+        assert!(start.elapsed() < Duration::from_secs(12));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    bar.click(bar.label("Stop & save"));
+    while bar.app.recorder.is_some() {
+        bar.frame(vec![]);
+        assert!(start.elapsed() < Duration::from_secs(16));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(bar.app.last.as_ref().unwrap().is_file());
+    assert!(
+        bar.app.notice.contains(audio::GAP_WARNING),
+        "{:?}",
+        bar.app.notice
+    );
+}
+
 #[test]
 fn recording_requires_a_source_and_audio_and_camera_are_opt_in() {
     let mut b = Bar::new();
@@ -176,6 +270,13 @@ fn compact_controls_are_named_in_every_language() {
         }
         b.click(b.label(tr("3 seconds")));
         assert!(b.app.live.is_none() && b.app.preview.is_none());
+        let mic = audio::Feed::microphone();
+        mic.test_disconnect();
+        b.app.live = Some(test_session(mic));
+        b.settle();
+        b.label(tr("No microphone data. Retrying the selected mic…"));
+        b.click(b.label(tr("Cancel")));
+        assert!(b.app.live.is_none() && b.app.recorder.is_none());
     }
     set_language(0);
 }

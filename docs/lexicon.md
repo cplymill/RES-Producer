@@ -48,6 +48,6 @@ For built-in languages, a heading such as `[fr]` is enough. Missing entries keep
 - Leave the text after `=` empty, delete a line, or put `#` at the beginning to disable it. The last nonempty valid definition for a key takes precedence.
 - Use a distinct language name and a code of 2 to 24 letters, digits or hyphens. Keep values to 256 characters or fewer. The file supports up to 64 languages including the built-in ten and a maximum size of 2 MiB.
 - Unknown keys, invalid values and malformed sections are skipped. Lines after an invalid section are ignored until a valid heading appears. An unreadable file leaves the built-in languages available.
-- The file lives at `%LOCALAPPDATA%\Record By Me\Native\Lexicon.txt`. This folder is retained for upgrade compatibility. Neither setup nor an app update overwrites your file.
+- Starting with Preview 16, the file lives at `%LOCALAPPDATA%\RES Producer\Native\Lexicon.txt`. Setup copies your earlier lexicon if the new folder has no copy. Use **Edit lexicon** to open the active file on any version that supports it.
 - To regenerate the full list after an update, rename the file to `Lexicon-backup.txt` and select **Edit lexicon** again. Copy the entries you want to keep from the backup. To reset everything, leave the file renamed and restart.
 - This file controls localized interface labels. Project text, captions, file and device names, stream keys, keyboard shortcuts, avatar content, legal notices and the words displayed to viewers keep their own values. Adding a key cannot create a command or a new button.

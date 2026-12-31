@@ -14,6 +14,7 @@ use std::{
         mpsc::{self, SyncSender, TrySendError},
     },
     thread,
+    time::{Duration, Instant},
 };
 
 const PERIOD: usize = RATE as usize / 100;
@@ -133,7 +134,9 @@ impl Processor {
 }
 
 pub(super) struct Microphone {
-    send: SyncSender<Block>,
+    send: SyncSender<(Instant, Block)>,
+    output: Feed,
+    started: Instant,
     block: Block,
     pending: usize,
 }
@@ -148,43 +151,52 @@ impl Microphone {
             return Ok(None);
         }
         let reference = reference.filter(|_| options.echo_cancellation);
-        let (send, receive) = mpsc::sync_channel::<Block>(6);
-        let output = output.clone();
-        // The capture stream owns the only sender. Closing the stream ends
-        // this worker after at most six pending 10 ms periods.
+        // Bound a burst to 200 ms, without blocking the device thread or
+        // playing a backlog from before a long scheduler stall.
+        let (send, receive) = mpsc::sync_channel::<(Instant, Block)>(20);
+        let sink = output.clone();
         thread::Builder::new()
             .name("microphone cleanup".into())
             .spawn(move || {
                 let mut engine = Processor::new(options, reference);
-                while let Ok(input) = receive.recv() {
+                super::watch::schedule_audio(&sink);
+                while let Ok((captured, input)) = receive.recv() {
+                    if captured.elapsed() > Duration::from_millis(200) {
+                        sink.cleanup_drop();
+                        continue;
+                    }
                     let Ok(frame) = engine.process(&input) else {
-                        output.0.lock().unwrap().lost = true;
+                        sink.failed();
                         return;
                     };
                     let stereo = frame.map(|s| [s; 2]);
-                    output.capture(&stereo);
+                    sink.capture(&stereo, captured);
                 }
             })
             .map_err(|_| "Cannot start microphone cleanup.")?;
         Ok(Some(Self {
             send,
+            output: output.clone(),
+            started: Instant::now(),
             block: [0.; PERIOD],
             pending: 0,
         }))
     }
-    pub(super) fn push(&mut self, data: &[Stereo]) -> bool {
+    pub(super) fn push(&mut self, data: &[Stereo], captured: Instant) -> bool {
         for &sample in data {
+            if self.pending == 0 {
+                self.started = captured;
+            }
             self.block[self.pending] = mono(sample);
             self.pending += 1;
             if self.pending == PERIOD {
                 self.pending = 0;
                 // Never block WASAPI. A device overrun becomes a short gap
                 // just like a missed period in unprocessed capture.
-                if matches!(
-                    self.send.try_send(self.block),
-                    Err(TrySendError::Disconnected(_))
-                ) {
-                    return false;
+                match self.send.try_send((self.started, self.block)) {
+                    Ok(()) => {}
+                    Err(TrySendError::Full(_)) => self.output.cleanup_drop(),
+                    Err(TrySendError::Disconnected(_)) => return false,
                 }
             }
         }
@@ -311,13 +323,47 @@ mod tests {
         );
     }
     #[test]
+    fn saturated_cleanup_keeps_partial_block_timing_and_recovers_without_blocking() {
+        let output = Feed::microphone();
+        let (send, receive) = mpsc::sync_channel(1);
+        let first = Instant::now();
+        let second = first + Duration::from_millis(10);
+        let mut mic = Microphone {
+            send,
+            output: output.clone(),
+            started: first,
+            block: [0.; PERIOD],
+            pending: 0,
+        };
+        assert!(mic.push(&[[0.5; 2]; 80], first));
+        assert!(mic.push(&[[0.5; 2]; PERIOD - 80], second));
+        assert!(mic.push(&[[0.3; 2]; PERIOD], second));
+        assert_eq!(
+            output
+                .0
+                .lock()
+                .unwrap()
+                .mic
+                .as_ref()
+                .unwrap()
+                .stats
+                .cleanup_drops,
+            1
+        );
+        assert_eq!(receive.try_recv().unwrap(), (first, [0.5; PERIOD]));
+        assert!(mic.push(&[[0.25; 2]; PERIOD], second));
+        assert_eq!(receive.try_recv().unwrap(), (second, [0.25; PERIOD]));
+        drop(receive);
+        assert!(!mic.push(&[[0.; 2]; PERIOD], second));
+    }
+    #[test]
     fn irregular_callbacks_are_framed_without_loss() {
         let feed = Feed::default();
         let mut processor = Microphone::start(&feed, Cleanup::default(), None)
             .unwrap()
             .unwrap();
         for n in [133, 600, 100, 127] {
-            assert!(processor.push(&vec![[0.; 2]; n]));
+            assert!(processor.push(&vec![[0.; 2]; n], Instant::now()));
         }
         drop(processor);
         let start = std::time::Instant::now();
